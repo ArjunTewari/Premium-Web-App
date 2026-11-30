@@ -47,10 +47,10 @@ gh auth login           # the GitHub CLI is used to read raw/ and (only on publi
    write `reports/<name>.html`, `reports/<name>.json` and the manifest entry. The name is made from the report's own
    dates and organisation count by the app's `pipeline/report-naming.js` (the app names its own runs the same way):
    `<AQ|Climt|Sust>-<Full|Snap|Bench>-<period>-<n>orgs.html`.
-   - one week (Monday to Sunday): `Wk<n>-<Mon><yy>` — week 1 starts on the month's first Monday, week 2 on the second, ...
-     `AQ-Full-Wk2-Oct26-21orgs.html`. A week belongs to the month its Monday is in (Mon 26 Oct - Sun 1 Nov is Wk4-Oct26).
-   - several whole weeks in a row (a "4-week report"): `AQ-Full-Wk1-4-Oct26-21orgs.html` (Mon 5 Oct - Sun 1 Nov);
-     across two months `AQ-Full-Wk2Sep-Wk1Oct26-21orgs.html`
+   - weeks in a row (Monday to Sunday) say how many weeks, the Sunday they end on, and the week numbers of the year:
+     `AQ-Full-1-week-29Nov2026-Wk47-21orgs.html` (Mon 23 - Sun 29 Nov 2026), `AQ-Full-4-week-29Nov2026-Wk44-47-21orgs.html`,
+     `AQ-Full-Quarterly-29Nov2026-Wk35-47-21orgs.html` (13 weeks). Week 1 of a year starts on its first Monday and the weeks
+     run on to week 52; a week belongs to the year its Monday is in. Other counts of weeks: `3-week-…`, `8-week-…`.
    - whole calendar month(s): `AQ-Full-Oct26-21orgs.html`, `AQ-Full-Aug-Sep26-20orgs.html`
    - any other window (including a 7-day window that does not start on a Monday) is written out: `AQ-Full-11Sep-11Oct26-20orgs.html`
    - snapshot / benchmark of one organisation: the organisation replaces the count — `AQ-Snap-cstep-Aug26.html`
@@ -70,7 +70,7 @@ No new fetching is needed when each week was collected and saved (`raw/` in the 
    probes are used and the report says so.
 2. Then the usual steps 3-7 on `work/merged.json.gz`: `digest.cjs` (read every counted post; posts already read in a weekly
    review keep their exclusions), `review.json`, `text.json`, `build.cjs`, `publish.cjs`. The name is made from the dates:
-   Mon 5 Oct - Sun 1 Nov is `AQ-Full-Wk1-4-Oct26-21orgs.html`.
+   Mon 5 Oct - Sun 1 Nov is `AQ-Full-4-week-1Nov2026-Wk40-43-21orgs.html`.
 3. **Benchmark / Snapshot of one organisation** — `node derive.cjs <full-report.html> --org RaahGiri --type benchmark`
    (add `--yes` to put it in the web app). It is the same free code as "◧ Benchmark / Snapshot" in the Reports tab, which can
    also be used on any full report there. A benchmark always covers the whole period of the full report it is made from, so

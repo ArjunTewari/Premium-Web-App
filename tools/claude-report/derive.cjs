@@ -5,7 +5,7 @@
 //                   [--out dir] [--yes]
 //   --type    benchmark (default): the whole period of the full report. snapshot: the first scorecard only; --from/--to may
 //             pick a shorter window inside the report's period (benchmarks always cover the whole period).
-//   --out     where the file is written (default ./work/derived). The name follows the scheme: AQ-Bench-raahgiri-Wk1-4-Oct26.html
+//   --out     where the file is written (default ./work/derived). The name follows the scheme: AQ-Bench-raahgiri-4-week-1Nov2026-Wk40-43.html
 //   --yes     also puts it in the web app (reports/<name> and the manifest) with the client-facing price the app draws for this type
 const fs = require("fs");
 const path = require("path");
