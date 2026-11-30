@@ -71,6 +71,7 @@ async function run(cfg, selectedOrgs, cb) {
 
   let rawResults = [];
   try {
+    APIdirect.setOwnAccountConfig(cfg);
     rawResults = await APIdirect.run(cfg, selectedOrgs, orgHandles, cb);
   } catch (e) {
     cb?.(`  APIdirect collection error: ${e.message}`, 'err');
@@ -162,6 +163,7 @@ function regate(saved, cfg, cb) {
   const aqKw = APIdirect.buildAqKeywords(cfg.SCOPE_KEYWORDS);
   const dateRange = { from: APIdirect.parseDate(cfg.DATE_FROM), to: APIdirect.parseDate(cfg.DATE_TO) };
   APIdirect.setExcludedPosts(cfg.excludePosts || []);
+  APIdirect.setOwnAccountConfig(cfg);
   let recounted = 0, asSaved = 0;
   const quiet = () => {};
   const raw = saved.map((r) => {

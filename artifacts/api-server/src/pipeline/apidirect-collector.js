@@ -441,17 +441,19 @@ async function fetchLinkedIn(org, liHandle, apiKey, dateRange, aqKw, cb) {
     }
   }
 
-  return buildLinkedInResult({ org, followers, raw: [...raw.values()], source, timelinePages, capHit, searchFallback, aqKw, cb });
+  return buildLinkedInResult({ org, followers, raw: [...raw.values()], source, timelinePages, capHit, searchFallback, aqKw, cb, liSlug: handle });
 }
 
 // The counting rule, engagement and top posts. Pure given its inputs: the same function
 // re-counts saved posts (reprocessLinkedIn) without any API call.
-function buildLinkedInResult({ org, followers, raw, source, timelinePages, capHit, searchFallback, aqKw, cb }) {
+function buildLinkedInResult({ org, followers, raw, source, timelinePages, capHit, searchFallback, aqKw, cb, liSlug }) {
   // The same message posted twice (two activity ids, identical text and identical engagement) is one post. Excluding a post
   // therefore excludes its copies too: leaving them in made the copy count the moment its twin was left out (30 Oct, RaahGiri).
   const messageKey = (post) => `${liPostText(post).replace(/\s+/g, ' ').trim().slice(0, 200)}|${post.likes || 0}|${post.comments || 0}|${post.shares || 0}`;
   const excludedMessages = new Set(raw.filter((p) => !notExcluded(p)).map(messageKey));
   raw = raw.filter((p) => notExcluded(p) && !excludedMessages.has(messageKey(p)));
+  const ownSplit = gateOwn('li', 'LI', org, raw, { liSlug }, cb);
+  raw = ownSplit.own;
   const terms = [...new Set([...AQ_KEYWORDS_SEARCH, ...(aqKw || AQ_KW_BASE)])];
   const entries = [];
   const sameMessage = new Set();
@@ -498,8 +500,8 @@ function buildLinkedInResult({ org, followers, raw, source, timelinePages, capHi
   return {
     postCount: posts.length, totalLikes, totalComments, totalShares, totalViews: 0, followers, er: erVal, topPosts,
     fetched: raw.length, inRangeCount: posts.length, droppedNoKeyword, duplicatesRemoved, source, timelinePages, capHit, searchFallback,
-    rawPosts: raw.map(slimLinkedInPost),
-    rawMeta: { followers, source, timelinePages, capHit, searchFallback },
+    rawPosts: raw.map(slimLinkedInPost), droppedNotOwn: ownSplit.notOwn.length, rawNotOwn: ownSplit.notOwn.map(slimLinkedInPost),
+    rawMeta: { followers, source, timelinePages, capHit, searchFallback, liSlug: liSlug || '' },
   };
 }
 
@@ -514,7 +516,7 @@ function slimLinkedInPost(p) {
 function reprocessLinkedIn(org, d, aqKw, cb) {
   if (!d || !Array.isArray(d.rawPosts) || !d.rawMeta) return d;
   const m = d.rawMeta;
-  return buildLinkedInResult({ org, followers: m.followers ?? d.followers ?? 0, raw: d.rawPosts, source: m.source, timelinePages: m.timelinePages, capHit: m.capHit, searchFallback: m.searchFallback, aqKw, cb });
+  return buildLinkedInResult({ org, followers: m.followers ?? d.followers ?? 0, raw: [...d.rawPosts, ...(d.rawNotOwn || [])], source: m.source, timelinePages: m.timelinePages, capHit: m.capHit, searchFallback: m.searchFallback, aqKw, cb, liSlug: m.liSlug });
 }
 
 // Identity of a tweet, so the same tweet returned twice is counted once.
@@ -531,6 +533,21 @@ function tweetKey(t) {
 let excludedPosts = new Set();
 function setExcludedPosts(urls) { excludedPosts = new Set(urls || []); }
 const notExcluded = (p) => !(p && p.url && excludedPosts.has(p.url));
+
+// Only the organisation's own posts count. A feed also shows posts written by other accounts (Instagram collabs,
+// LinkedIn reposts and staff posts); those are set aside here, and kept apart in the saved data so a later re-count
+// can look at them again. The handles come from the run's settings; a post whose author cannot be told is kept.
+const OWN = require('./own-account');
+let ownCfg = {};
+function setOwnAccountConfig(cfg) { ownCfg = cfg || {}; }
+function gateOwn(platform, tag, org, posts, meta, cb) {
+  const { own, notOwn } = OWN.splitOwn(platform, posts, org, ownCfg, meta);
+  if (notOwn.length) {
+    const who = [...new Set(notOwn.map((p) => p.author || p.author_name).filter(Boolean))].slice(0, 4).join(', ');
+    cb?.(`  [APIdirect/${tag}] ${org}: ${notOwn.length} post(s) written by other accounts left out${who ? ` (${who})` : ''}`, 'warn');
+  }
+  return { own, notOwn };
+}
 
 // A term is in a post's text if it matches there, or — for a multi-word term — as an actual
 // hashtag (#AirPollution, #CleanAir). A hashtag is NOT "the letters appear somewhere once the
@@ -778,6 +795,8 @@ async function fetchTwitter(org, twitterHandle, apiKey, dateRange, aqKw, cb) {
 // so the same function re-counts saved posts (reprocessTwitter) without any API call.
 function buildTwitterResult({ org, handle, followers, unique, fromTimeline, meta, aqKw, dateRange, cb }) {
   unique = unique.filter(notExcluded);
+  const xSplit = gateOwn('x', 'X', org, unique, { handle }, cb);
+  unique = xSplit.own;
   const { kept: tagged, dropped: droppedNoKeyword, retweets: droppedRetweets } = gateTweets(unique, aqKw, dateRange);
   const timelineAdded = tagged.filter(t => fromTimeline.has(tweetKey(t))).length;
   // The count is complete only if whichever source covered the window was not cut short.
@@ -817,7 +836,7 @@ function buildTwitterResult({ org, handle, followers, unique, fromTimeline, meta
     fetched: unique.length, inRangeCount: tagged.length,
     duplicatesRemoved: meta.duplicatesRemoved, droppedNoKeyword, droppedRetweets, pagesFetched: meta.pagesFetched, capHit,
     searchFailed: meta.searchFailed, timelineRan: meta.timelineRan, timelineFailed: meta.timelineFailed, timelinePages: meta.timelinePages, timelineAdded,
-    rawTweets,
+    rawTweets, droppedNotOwn: xSplit.notOwn.length, rawNotOwn: xSplit.notOwn.map(slimTweet),
     rawMeta: { ...meta, handle, followers, fetched: unique.length, timelineIds: [...fromTimeline].filter(k => rawIds.has(k)) },
   };
 }
@@ -827,7 +846,7 @@ function reprocessTwitter(org, d, aqKw, dateRange, cb) {
   if (!d || !Array.isArray(d.rawTweets) || !d.rawMeta) return d;
   return buildTwitterResult({
     org, handle: d.rawMeta.handle || '', followers: d.rawMeta.followers ?? d.followers ?? 0,
-    unique: d.rawTweets, fromTimeline: new Set(d.rawMeta.timelineIds || []), meta: d.rawMeta, aqKw, dateRange, cb,
+    unique: [...d.rawTweets, ...(d.rawNotOwn || [])], fromTimeline: new Set(d.rawMeta.timelineIds || []), meta: d.rawMeta, aqKw, dateRange, cb,
   });
 }
 
@@ -902,7 +921,7 @@ async function fetchInstagram(org, igHandle, apiKey, dateRange, aqKw, cb) {
       cb?.(`  [APIdirect/IG] ${org}: hit the ${reqPages}-page/${reqPages * 12}-post ceiling while still inside the date window — org posts frequently, older in-range posts may exist beyond this cap`, 'warn');
     }
 
-    return buildInstagramResult({ org, followers, posts: allPosts, meta: { fetched, truncated, reqPages }, aqKw, dateRange, cb });
+    return buildInstagramResult({ org, followers, posts: allPosts, meta: { fetched, truncated, reqPages }, aqKw, dateRange, cb, igHandle });
   } catch (e) {
     cb?.(`  [APIdirect/IG] ${org}: ${e.message}`, 'warn');
     return failResult(EMPTY, e);
@@ -923,8 +942,10 @@ function slimInstagramPost(p) {
 // Window, no repeats, and the post's own caption carries a keyword (same rule as X and LinkedIn:
 // own text only, short acronyms stand alone, hashtags as hashtags). Pure given its inputs, so the
 // same function re-counts saved posts (reprocessInstagram) without any API call.
-function buildInstagramResult({ org, followers, posts: allPosts, meta, aqKw, dateRange, cb }) {
+function buildInstagramResult({ org, followers, posts: allPosts, meta, aqKw, dateRange, cb, igHandle }) {
   allPosts = allPosts.filter(notExcluded);
+  const igSplit = gateOwn('ig', 'IG', org, allPosts, { igHandle }, cb);
+  allPosts = igSplit.own;
   const seen = new Set();
   const unique = [];
   let duplicatesRemoved = 0;
@@ -967,8 +988,8 @@ function buildInstagramResult({ org, followers, posts: allPosts, meta, aqKw, dat
   return {
     postCount: posts.length, totalLikes, totalComments, totalViews, followers, er: erVal, topPosts,
     fetched: meta.fetched, inRangeCount: inRange, truncated: meta.truncated, duplicatesRemoved, droppedNoKeyword,
-    rawPosts: windowPosts.map(slimInstagramPost),
-    rawMeta: { followers, fetched: meta.fetched, truncated: meta.truncated, reqPages: meta.reqPages },
+    rawPosts: windowPosts.map(slimInstagramPost), droppedNotOwn: igSplit.notOwn.length, rawNotOwn: igSplit.notOwn.filter(p => inDateRange(p.date, dateRange?.from, dateRange?.to)).map(slimInstagramPost),
+    rawMeta: { followers, fetched: meta.fetched, truncated: meta.truncated, reqPages: meta.reqPages, igHandle: igHandle || '' },
   };
 }
 
@@ -976,7 +997,7 @@ function buildInstagramResult({ org, followers, posts: allPosts, meta, aqKw, dat
 function reprocessInstagram(org, d, aqKw, dateRange, cb) {
   if (!d || !Array.isArray(d.rawPosts) || !d.rawMeta) return d;
   const m = d.rawMeta;
-  return buildInstagramResult({ org, followers: m.followers ?? d.followers ?? 0, posts: d.rawPosts, meta: { fetched: m.fetched ?? d.rawPosts.length, truncated: m.truncated, reqPages: m.reqPages }, aqKw, dateRange, cb });
+  return buildInstagramResult({ org, followers: m.followers ?? d.followers ?? 0, posts: [...d.rawPosts, ...(d.rawNotOwn || [])], meta: { fetched: m.fetched ?? d.rawPosts.length, truncated: m.truncated, reqPages: m.reqPages }, aqKw, dateRange, cb, igHandle: m.igHandle });
 }
 
 // ── YouTube channel resolution + subscriber count ─────────────────────────────
@@ -1090,7 +1111,7 @@ module.exports = {
   run,
   // Individual fetchers + helpers exported for the sentinel's targeted retries
   fetchLinkedIn, fetchTwitter, fetchInstagram, fetchYouTubeChannel,
-  reprocessTwitter, reprocessLinkedIn, reprocessInstagram, setExcludedPosts,
+  reprocessTwitter, reprocessLinkedIn, reprocessInstagram, setExcludedPosts, setOwnAccountConfig,
   buildAqKeywords, parseDate, inDateRange, isAQ,
   AQ_KEYWORDS_SEARCH,
 };

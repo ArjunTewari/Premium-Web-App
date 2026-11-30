@@ -32,4 +32,6 @@ FW.setActiveFramework("air-quality");
 const list = "Partners at the event: Ministry of Road Transport Commission for Air Quality Management YOURS - Youth for Road Safety Crashfree India Bharat Association of Road Safety Foundation Delhi Traffic Police Raahgiri Foundation";
 eq("'Commission for Air Quality Management' inside a partner list does not make the post about air quality", count([li("m", `Urban Adda 2026 starts on Sunday in Connaught Place. ${list}`)], kw), 0);
 eq("the same name in an ordinary sentence about air quality work still counts", count([li("n", "The Commission for Air Quality Management announced new GRAP measures to improve air quality across Delhi NCR this week.")], kw), 1);
+eq("a post that only mentions biomass does not count", count([li("m", "Biomass power plants and pellet supply chains: a new energy-access brief.")], kw), 0);
+eq("biomass with a subject term counts", count([li("n", "Biomass burning is a major source of PM2.5 in winter.")], kw), 1);
 console.log(fail ? `${fail} FAILED` : "all passed"); process.exit(fail ? 1 : 0);

@@ -30,6 +30,10 @@ const mkRes = (org, urls) => ({ org, twData: { topPosts: urls.map((u) => ({ url:
 const err = (org, urls, where = `${org} · X posts`) => ({ source: "review", severity: "error", org, where, issue: "not about the subject", postUrls: urls });
 let plan = A.exclusionPlan([err("CREA", ["u1"])], [mkRes("CREA", ["u1", "u2"])]);
 eq("a data error that names a counted post is planned for exclusion", plan.urls, ["u1"]);
+// the reviewer quotes an address without the tracking part the data source adds
+const tracked = A.exclusionPlan([err("CREA", ["https://www.linkedin.com/posts/crea_x-activity-1-AbCd"])], [mkRes("CREA", ["https://www.linkedin.com/posts/crea_x-activity-1-AbCd?utm_source=social_share_send&rcm=ACoAAA"])]);
+eq("an address quoted without its tracking part finds the counted post, and the counted address is the one excluded", tracked.urls, ["https://www.linkedin.com/posts/crea_x-activity-1-AbCd?utm_source=social_share_send&rcm=ACoAAA"]);
+eq("one post named twice (with and without tracking) is excluded once", A.exclusionPlan([err("CREA", ["https://x.com/a/status/1?s=20", "https://x.com/a/status/1"])], [mkRes("CREA", ["https://x.com/a/status/1?s=20"])]).urls, ["https://x.com/a/status/1?s=20"]);
 eq("every data error must name posts", A.exclusionPlan([err("CREA", ["u1"]), err("TERI", [])], [mkRes("CREA", ["u1"]), mkRes("TERI", ["x"])]).urls, []);
 eq("a named post that is not a counted post is refused", A.exclusionPlan([err("CREA", ["nope"])], [mkRes("CREA", ["u1"])]).urls, []);
 eq("more than 3 posts for one organisation is refused", A.exclusionPlan([err("CREA", ["a", "b", "c", "d"])], [mkRes("CREA", ["a", "b", "c", "d"])]).urls, []);
