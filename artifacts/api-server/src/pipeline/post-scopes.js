@@ -42,18 +42,24 @@ const clean = (t) => String(t || "").replace(/\s+/g, " ").trim();
 
 /**
  * The posts of the period from the saved social results, one record per post:
- * { id, org, platform, url, text, date, likes, comments, shares, views }. Retweets are left out (they are not the
+ * { id, org, platform, url, text, date, likes, comments, shares, views }. Only the organisation's own posts (see
+ * own-account.js); retweets are left out (they are not the
  * organisation's own post); a post returned twice is kept once; on LinkedIn the same message posted several times with the
  * same engagement (a repost pattern the data source returns) is kept once.
  */
-function collectPosts(socialERResults, from, to, youtubeERResults) {
+const OWN = require("./own-account");
+
+function collectPosts(socialERResults, from, to, youtubeERResults, ownCfg) {
   const posts = [];
   const inWin = (d) => { const t = day(d); return t >= from && t <= to; };
   for (const r of socialERResults || []) {
     const org = r.org;
     const seen = new Set(), seenMsg = new Set();
+    const metaOf = (d) => (d && d.rawMeta) || {};
     const add = (platform, p, text, extra) => {
       if (!p || !inWin(p.date)) return;
+      // only the organisation's own posts (a feed also shows posts other accounts wrote)
+      if (!OWN.isOwn(platform, p, org, ownCfg, platform === "x" ? metaOf(r.twData) : platform === "ig" ? metaOf(r.igData) : metaOf(r.liData))) return;
       const url = p.url || "";
       const key = url || `${p.date}|${text.slice(0, 80)}`;
       if (seen.has(key)) return;

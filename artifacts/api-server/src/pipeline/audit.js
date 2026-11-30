@@ -273,17 +273,20 @@ function exclusionPlan(errors, socialERResults, already = []) {
   const dataErrs = errors.filter((e) => !aboutSummary(e));
   const resolved = dataErrs.map((e) => ({ e, urls: resolvePosts(e, socialERResults) }));
   if (!dataErrs.length || !resolved.every((x) => x.urls.length)) return { urls: [], reason: "not every data error is about specific posts" };
-  const known = new Map(); // url -> org, counted posts only
+  // The reviewer quotes an address without the tracking part the data source adds (?utm_source=…), so addresses are
+  // compared without the query, the fragment, the scheme and a trailing slash; the address that is excluded is the counted one.
+  const canon = (u) => String(u || "").trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+  const known = new Map(); // canonical url -> { url (as counted), org }, counted posts only
   for (const r of socialERResults || []) {
-    for (const d of [r.liData, r.twData, r.igData]) for (const t of (d && d.topPosts) || []) if (t.url) known.set(t.url, r.org);
+    for (const d of [r.liData, r.twData, r.igData]) for (const t of (d && d.topPosts) || []) if (t.url) known.set(canon(t.url), { url: t.url, org: r.org });
   }
-  const have = new Set(already);
+  const have = new Set([...already].map(canon));
   const urls = [], perOrg = {};
   for (const x of resolved) for (const u of x.urls) {
-    if (have.has(u) || urls.includes(u)) continue;
-    const org = known.get(u);
-    if (!org) return { urls: [], reason: `a named post is not one of the report's counted posts: ${u}` };
-    urls.push(u); perOrg[org] = (perOrg[org] || 0) + 1;
+    const hit = known.get(canon(u));
+    if (have.has(canon(u)) || (hit && urls.includes(hit.url))) continue;
+    if (!hit) return { urls: [], reason: `a named post is not one of the report's counted posts: ${u}` };
+    urls.push(hit.url); perOrg[hit.org] = (perOrg[hit.org] || 0) + 1;
   }
   if (!urls.length) return { urls: [], reason: "the named posts are already excluded" };
   if (Object.values(perOrg).some((n) => n > 3) || urls.length + have.size > 10) return { urls: [], reason: `too many posts (${urls.length}) to exclude one by one` };

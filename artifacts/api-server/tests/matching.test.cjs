@@ -45,7 +45,7 @@ const runX = async (o) => { script = route(o); calls.length = 0; return C.fetchT
   eq("X: '#CleanAir' counts, a bare 'cleanair' word does not", r.topPosts.map((t) => t.url), ["https://twitter.com/a/status/5"]);
 
   // ── LinkedIn ──
-  const li = (id, text, extra = {}) => ({ url: `https://www.linkedin.com/posts/o_activity-${id}`, text, date: day(14), likes: 5, comments: 1, shares: 0, ...extra });
+  const li = (id, text, extra = {}) => ({ url: `https://www.linkedin.com/posts/org_activity-${id}`, text, date: day(14), likes: 5, comments: 1, shares: 0, ...extra });
   const liRoute = (posts) => (ep, p) => ep === "linkedin/company" ? { company_id: 5, name: "Org", followers: 1000 } : ep === "linkedin/company/posts" ? { posts: p.page === 1 ? posts : [] } : { posts: [] };
   const runLi = async (posts) => { script = liRoute(posts); calls.length = 0; return C.fetchLinkedIn("Org", "org-x", "k", range, kw, () => {}); };
   let l = await runLi([
@@ -54,7 +54,7 @@ const runX = async (o) => { script = route(o); calls.length = 0; return C.fetchT
     li(3, "Our brief on air quality and GRAP-IV measures in Delhi"),
     li(4, "Join us for the launch", { title: "Centre for Research on Energy and Clean Air on LinkedIn: Join us for the launch" }),
   ]);
-  eq("LinkedIn: photography/graphite/company-name-in-title posts are not counted", [l.postCount, l.topPosts[0].url], [1, "https://www.linkedin.com/posts/o_activity-3"]);
+  eq("LinkedIn: photography/graphite/company-name-in-title posts are not counted", [l.postCount, l.topPosts[0].url], [1, "https://www.linkedin.com/posts/org_activity-3"]);
 
   // ── counting the saved posts again ──
   process.env.X_TIMELINE_MODE = "off";
