@@ -14,9 +14,8 @@
  *   LinkedIn   the poster in the post's address (…/posts/<poster>_…) or the author's display name is the organisation
  *              (its page slug or its name); a person's own post carries the person's name and address
  */
-const path = require('path');
 let SEEDS = [];
-try { SEEDS = require(path.join(__dirname, 'org-handle-seeds.json')); } catch { SEEDS = []; }
+try { SEEDS = require('./org-handle-seeds.json'); } catch { SEEDS = []; }
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
 const words = (s) => String(s || '').toLowerCase().normalize('NFKD').split(/[^a-z0-9]+/).filter(Boolean);
