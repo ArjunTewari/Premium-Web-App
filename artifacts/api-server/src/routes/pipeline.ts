@@ -21,6 +21,9 @@ import {
   getInteractiveDataset,
 } from "../lib/report-storage.js";
 import { isSampleReport } from "../lib/seed-sample-reports.js";
+// @ts-ignore — CommonJS module
+import _interactiveTrend from "../pipeline/interactive-trend.js";
+const { trendSummaryOfDataset } = _interactiveTrend as { trendSummaryOfDataset: (ds: unknown, file?: string) => unknown };
 import { logger } from "../lib/logger.js";
 
 // Fallback report period when the client doesn't send one — a rolling month
@@ -527,7 +530,17 @@ router.get("/trends", requireAuth, async (_req: Request, res: Response) => {
           }
         }),
     );
-    const reports = parsed
+    // All scopes: one point per Interactive dataset (every post of a week, any subject), made the same shape as a report's trend file
+    const allScope = await Promise.all(
+      ((await getInteractiveIndex()) as { name?: string }[]).map(async (e) => {
+        if (!e.name) return null;
+        try {
+          const body = await getInteractiveDataset(e.name);
+          return body ? ({ ...trendSummaryOfDataset(JSON.parse(body), e.name) } as ReportTrendSummary) : null;
+        } catch { return null; }
+      }),
+    );
+    const reports = [...parsed, ...allScope]
       .filter((r): r is ReportTrendSummary => r != null)
       .sort((a, b) => a.dateFrom.localeCompare(b.dateFrom));
 

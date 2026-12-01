@@ -97,9 +97,10 @@ export function monthOptions(files: FilterableReport[], type: "all" | ReportType
 }
 
 // The subject a stored report belongs to, from its file name (AQ-Full-…, Climt-Full-…, older TMP-Climate-…).
-export const TREND_SUBJECT_LABELS: Record<string, string> = { AQ: "Air quality", Climt: "Climate", Sust: "Sustainability" };
+export const TREND_SUBJECT_LABELS: Record<string, string> = { AQ: "Air quality", Climt: "Climate", Sust: "Sustainability", All: "All scopes" };
 export function trendSubjectOfFile(file?: string): string {
   const f = file ?? "";
+  if (/^All-Scope-/i.test(f)) return "All"; // the Interactive (every subject) weeks
   const m = /^(AQ|Climt|Sust)-/i.exec(f);
   if (m) return Object.keys(TREND_SUBJECT_LABELS).find((k) => k.toLowerCase() === m[1].toLowerCase()) ?? "AQ";
   if (/^TMP-Climate-/i.test(f)) return "Climt";
