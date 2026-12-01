@@ -684,8 +684,15 @@ export default function Home() {
   const orgCount = selectedOrgs.length;
 
   // ── Trends tab — derived chart data ───────────────────────────────────────
-  const trendSubjects = Array.from(new Set(trendReports.map((r) => trendSubjectOfFile(r.file)))).sort();
-  const trendSubjectActive = trendSubject && trendSubjects.includes(trendSubject) ? trendSubject : trendSubjects.includes("AQ") ? "AQ" : trendSubjects[0] ?? "AQ";
+  // The same four subjects as the report formats, always on show: Air quality, Climate, Sustainability and All scopes.
+  const trendSubjects = Object.keys(TREND_SUBJECT_LABELS);
+  const trendSubjectActive = trendSubject && trendSubjects.includes(trendSubject) ? trendSubject : "AQ";
+  const trendAll = trendSubjectActive === "All";
+  // All scopes counts every post of the week; the AI-assistant measurement is not used there (LLM mentions are left out).
+  const trendMetricsShown = TREND_METRICS.filter((m) => !(trendAll && m.key === "mentions"));
+  const trendNoteOf = (m: { key: string; note: string }) => (trendAll && m.key === "sov"
+    ? "Total share of voice across all scopes: the average of an organisation's news share and social share, as a % of all organisations. AI-assistant answers are not used here."
+    : m.note);
   const trendOfSubject = trendReports.filter((r) => trendSubjectOfFile(r.file) === trendSubjectActive);
   const trendKinds = (["week", "month", "range"] as TrendKind[]).filter((k) => trendOfSubject.some((r) => trendKindOf(r.dateFrom, r.dateTo) === k));
   const trendKindActive: TrendKind = trendKind && trendKinds.includes(trendKind) ? trendKind : trendKinds[0] ?? "week";
@@ -2528,7 +2535,7 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
                       {trendSubjects.map((s) => (
                         <button
                           key={s}
-                          onClick={() => { setTrendSubject(s); setFocusedTrendOrgs([]); }}
+                          onClick={() => { setTrendSubject(s); setFocusedTrendOrgs([]); if (s === "All" && trendMetric === "mentions") setTrendMetric("sov"); }}
                           style={{
                             padding: "7px 14px", borderRadius: 8,
                             background: trendSubjectActive === s ? "var(--elevate-2)" : "transparent",
@@ -2540,14 +2547,14 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
                       ))}
                     </div>
                   )}
-                  {TREND_METRICS.map((m, mi) => (
+                  {trendMetricsShown.map((m, mi) => (
                     <span key={m.key} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    {(mi === 0 || TREND_METRICS[mi - 1].group !== m.group) && (
+                    {(mi === 0 || trendMetricsShown[mi - 1].group !== m.group) && (
                       <span style={{ fontSize: 12.5, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em", marginLeft: mi === 0 ? 0 : 10, paddingLeft: mi === 0 ? 0 : 12, borderLeft: mi === 0 ? "none" : `1px solid ${C.border}` }}>{m.group}</span>
                     )}
                     <button
                       onClick={() => setTrendMetric(m.key)}
-                      title={m.note}
+                      title={trendNoteOf(m)}
                       style={{
                         padding: "7px 14px", borderRadius: 8,
                         background: trendMetric === m.key ? "rgba(201,146,42,.15)" : "transparent",
@@ -2600,19 +2607,24 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
                 </div>
               )}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "6px 28px", marginBottom: 24 }}>
-                {TREND_METRICS.map((m) => (
+                {trendMetricsShown.map((m) => (
                   <div key={m.key} style={{ fontSize: 13.5, lineHeight: 1.45, color: trendMetric === m.key ? C.textHi : C.muted }}>
-                    <span style={{ fontWeight: 600, color: trendMetric === m.key ? C.gold : C.muted }}>{m.label}</span>{"alias" in m ? ` (${m.alias})` : ""} — {m.note}
+                    <span style={{ fontWeight: 600, color: trendMetric === m.key ? C.gold : C.muted }}>{m.label}</span>{"alias" in m ? ` (${m.alias})` : ""} — {trendNoteOf(m)}
                   </div>
                 ))}
               </div>
+              {trendAll && (
+                <div style={{ fontSize: 13.5, lineHeight: 1.45, color: C.muted, marginBottom: 20, padding: "8px 12px", border: `1px solid ${C.border}`, borderRadius: 8 }}>
+                  <strong style={{ color: C.textHi }}>All scopes</strong> counts every post of the week, whatever its subject (air quality, climate, sustainability or other), from the Interactive weeks. Press and TV counts are the real articles collected so far, which are air-quality articles; articles on every subject are not collected yet.
+                </div>
+              )}
             </SlideUp>
 
             {trendsLoading ? (
               <SlideUp delay={80}>
                 <div style={{ textAlign: "center", padding: "60px 0", color: C.muted, fontSize: 16 }}>Loading trend data…</div>
               </SlideUp>
-            ) : trendReports.length === 0 ? (
+            ) : trendOfSubject.length === 0 ? (
               <SlideUp delay={80}>
                 <div style={{
                   textAlign: "center", padding: "60px 0",
@@ -2620,7 +2632,13 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
                   borderRadius: 14,
                 }}>
                   <div style={{ fontSize: 36, marginBottom: 12 }}>📈</div>
-                  <div style={{ fontSize: 18, color: C.muted }}>No trend data yet — generate a report to start tracking.</div>
+                  <div style={{ fontSize: 18, color: C.muted }}>
+                    {trendReports.length === 0
+                      ? "No trend data yet — generate a report to start tracking."
+                      : trendAll
+                        ? "No all-scope weeks yet — an Interactive week appears here once it is published."
+                        : `No ${TREND_SUBJECT_LABELS[trendSubjectActive] ?? trendSubjectActive} reports yet — generate one to start tracking.`}
+                  </div>
                 </div>
               </SlideUp>
             ) : (
