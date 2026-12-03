@@ -10,8 +10,9 @@
  *      the organisation's name (exa-collector.js fetchOrgArticles), not by a subject's keywords;
  *   3. each post and article gets ONE scope — Air quality, Climate, Sustainability or Other — from the Claude CLI
  *      (post-scopes.js); one that could not be labelled is never guessed, and the run then publishes nothing;
- *   4. the dataset is published to the Interactive section (interactive/<name>.json + interactive/index.json).
- * No report is made and no AI-assistant (AEO) measurement is used. Only real posts and articles: no placeholder articles.
+ *   4. the long report is built from the same data (Press + Social, the Client View layout; see all-scopes-html.js) and audited, and only
+ *      then is the dataset published to the Interactive section (interactive/<name>.json + interactive/index.json).
+ * No AI-assistant (AEO) measurement is used. Only real posts and articles: no placeholder articles.
  *
  * Everything that touches the network or the store is a dependency that can be replaced (tests do), see `deps` below.
  */
@@ -49,6 +50,7 @@ function indexEntry(name, ds, body) {
  * @param cb   log callback (message, level)
  * @param deps replaceable parts: { SocialER, YouTubeER, fetchOrgArticles, askClaude, publish, costTracker }
  *             publish(name, body, entry) → Promise<boolean>
+ *             report(resumeCheckpoint) → Promise<{ htmlName }>  (optional; makes + audits + stores the long report; throws if it fails)
  * @returns { name, posts, articles, counts, costInr }
  */
 async function run(cfg, cb = () => {}, deps = {}) {
@@ -64,6 +66,8 @@ async function run(cfg, cb = () => {}, deps = {}) {
 
   costTracker.apidirectCalls = 0;
   costTracker.exaSearches = 0;
+  // the "all" framework makes every collector count every post whatever its subject (no subject filter)
+  require("./frameworks").setActiveFramework("all");
   cancelled(cfg);
 
   // 1 — posts
@@ -109,8 +113,19 @@ async function run(cfg, cb = () => {}, deps = {}) {
   const ds = S.buildDataset({ posts, articles, from, to, framework: "all", orgs: [...orgs], reportName: name });
   if (ds.unlabelled) throw new Error(`${ds.unlabelled} posts or articles could not be given a scope (a Claude batch failed), so nothing was published. Run again.`);
 
-  // 4 — publish
-  cb(`\nSTEP 4/4 — Publishing to the Interactive section`, "head");
+  // 4 — the long report (same layout as a subject's Full report, Client View): built from the same data, so both agree.
+  // It is audited by the report's own rules + independent review; if that fails nothing is published, not even the dataset.
+  let report = null;
+  if (deps.report) {
+    cb(`\nSTEP 4/5 — Long report (Press + Social, audited)`, "head");
+    cancelled(cfg);
+    report = await deps.report(buildCheckpoint({ cfg, orgs, from, to, articles, social, youtube, costTracker }));
+    if (!report || !report.htmlName) throw new Error("The report could not be produced, so nothing was published.");
+    ds.report = report.htmlName;
+  }
+
+  // publish the Interactive dataset
+  cb(`\nSTEP ${deps.report ? "5/5" : "4/4"} — Publishing to the Interactive section`, "head");
   cancelled(cfg);
   const body = JSON.stringify(ds);
   const entry = indexEntry(name, ds, body);
@@ -118,7 +133,31 @@ async function run(cfg, cb = () => {}, deps = {}) {
   cb(`\n✓ Done — ${name}: ${ds.posts.length} posts · ${ds.articles.length} articles`, "ok");
 
   const usd = (costTracker.exaSearches || 0) * UNIT.exaSearch + (costTracker.apidirectCalls || 0) * UNIT.apidirectCall;
-  return { name, posts: ds.posts.length, articles: ds.articles.length, counts: entry.counts, articleCounts: entry.articleCounts, costInr: Math.round(usd * USD_TO_INR * 100) / 100 };
+  return {
+    name, reportName: report ? report.htmlName : "", posts: ds.posts.length, articles: ds.articles.length, counts: entry.counts, articleCounts: entry.articleCounts,
+    costInr: Math.round(usd * USD_TO_INR * 100) / 100,
+  };
 }
 
-module.exports = { run, indexEntry };
+/**
+ * What the report generator needs, in the form it already resumes from (checkpoint.js): the articles and their scope (the scope
+ * stands in for the air-quality sub-topic, so the Topic Ownership Map is by scope), the social and YouTube results, and no AI-assistant
+ * probes (All scopes does not measure them). The generator then runs its normal scoring, layout, audit and review on it.
+ */
+function buildCheckpoint({ cfg, orgs, from, to, articles, social, youtube, costTracker }) {
+  const Checkpoint = require("./checkpoint");
+  const label = Object.fromEntries(S.SCOPES.map((s) => [s.id, s.label]));
+  const arts = {}, cls = {};
+  for (const org of orgs) {
+    const mine = articles.filter((a) => a.org === org);
+    arts[org] = mine.map((a) => ({ title: a.title, url: a.url, source: a.source, date: a.date, fullText: a.text, snippet: a.text }));
+    cls[org] = mine.map((a, index) => ({ index, outlet: a.source, date: a.date, aq_relevant: true, aq_subtopic: a.scope, citation_quality: label[a.scope] || a.scope }));
+  }
+  const aeoResults = Object.fromEntries(orgs.map((o) => [o, { score: 0, mentions: 0, llmBreakdown: {}, topResponse: "", questionResults: {} }]));
+  const fp = Checkpoint.fingerprint({ ORGS: orgs, DATE_FROM: from, DATE_TO: to, SCOPE_KEYWORDS: [], AEO_QUERIES: [] }, "all");
+  const state = { arts, cls, exaWhiteSpace: [], aeoResults, aeoQueriesUsed: [], socialERResults: social || [], youtubeERResults: youtube || [] };
+  const cost = { apidirectCalls: costTracker.apidirectCalls || 0, exaSearches: costTracker.exaSearches || 0 };
+  return Checkpoint.unpack(Checkpoint.pack(fp, state, cost));
+}
+
+module.exports = { run, indexEntry, buildCheckpoint };

@@ -130,14 +130,15 @@ router.post("/run", requireAuth, async (req: Request, res: Response) => {
   if (cfg.ORGS.length > MAX_ORGS_PER_RUN)
     return res.status(400).json({ error: `A run can include at most ${MAX_ORGS_PER_RUN} organisations; ${cfg.ORGS.length} were selected.` });
 
-  // "all" is the All scopes run: every post and article of the period, on any subject, sorted into scopes and published to the
-  // Interactive section. It makes no report, so the report type, scope keywords, AI-search questions and saved data do not apply.
+  // "all" is the All scopes run: every post and article of the period, on any subject, sorted into scopes. It makes the long
+  // report (Press + Social, Client View layout; Reports tab) and publishes the Interactive dataset. The report type, scope keywords,
+  // AI-search questions and saved data do not apply.
   const allScopes = cfg.FRAMEWORK === "all";
   if (!allScopes && !frameworkIds().includes(cfg.FRAMEWORK))
-    return res.status(400).json({ error: `Unknown framework "${cfg.FRAMEWORK}". Available: ${[...frameworkIds(), "all"].join(", ")}.` });
+    return res.status(400).json({ error: `Unknown framework "${cfg.FRAMEWORK}". Available: ${[...new Set([...frameworkIds(), "all"])].join(", ")}.` });
   if (allScopes) {
     if (body.resumeFrom) return res.status(400).json({ error: "An All scopes run does not use saved data." });
-    if (body.reportType && body.reportType !== "full") return res.status(400).json({ error: "An All scopes run makes Interactive data, not a benchmark or snapshot report." });
+    if (body.reportType && body.reportType !== "full") return res.status(400).json({ error: "An All scopes run makes the long report and Interactive data, not a benchmark or snapshot." });
     if (!isGithubConfigured()) return res.status(400).json({ error: "The reports store is not configured, so the Interactive data could not be published." });
     if (!cfg.APIDIRECT_KEY) return res.status(400).json({ error: "APIDIRECT_KEY is required to collect the social posts." });
     cfg.SCOPE_KEYWORDS = [];
@@ -275,9 +276,20 @@ router.post("/run", requireAuth, async (req: Request, res: Response) => {
     }
 
     if (allScopes) {
-      const r = await runAllScopes(cfg, cb, { publish: putInteractiveDataset });
-      runStore.set(runId, { status: "done", htmlName: "", costInr: r.costInr, interactiveName: r.name });
-      send("done", { runId, htmlName: "", costInr: r.costInr, interactiveName: r.name, posts: r.posts, articles: r.articles });
+      // The long report goes through the same checks as any report (rules + independent review), is stored in the Reports tab and
+      // delivered like any report; the Interactive dataset is published only after it passed.
+      const r = await runAllScopes(cfg, cb, {
+        publish: putInteractiveDataset,
+        report: (resumeCheckpoint) =>
+          generateAndDeliverReport({
+            cfg: { ...cfg, SCOPE_KEYWORDS: [], AEO_QUERIES: [], resumeCheckpoint } as typeof cfg,
+            cb,
+            generatedByUsername: (req.user as { username?: string } | undefined)?.username ?? null,
+            recipientEmail: clientEmail,
+          }),
+      });
+      runStore.set(runId, { status: "done", htmlName: r.reportName, costInr: r.costInr, interactiveName: r.name });
+      send("done", { runId, htmlName: r.reportName, costInr: r.costInr, interactiveName: r.name, posts: r.posts, articles: r.articles });
     } else {
       const { htmlName, costInr } = await generateAndDeliverReport({
         cfg,

@@ -114,6 +114,7 @@ function buildAqKeywords(scopeKeywords) {
 }
 
 function isAQ(text, aqKw) {
+  if ((FW.getActiveFramework() || {}).countEveryPost) return true; // All scopes: a post counts whatever it is about
   const t = (text || '').toLowerCase();
   return FW.matchedTerms(t, aqKw || AQ_KW_BASE).length > 0;
 }
@@ -568,7 +569,10 @@ function termInText(text, k) {
 // The post's own text (NFKC folds the bold letters LinkedIn posts often use). Only that text:
 // a result's title or snippet can carry the author's name ("Centre for Research on Energy and
 // Clean Air on X: ..."), which would make every post of that account match "clean air".
+const ANY_SUBJECT = '(any subject)';
 function keywordsInText(raw, terms) {
+  // All scopes: every post counts, whatever it is about, and its "keywords found" says so.
+  if ((FW.getActiveFramework() || {}).countEveryPost) return [ANY_SUBJECT];
   const original = String(raw || '').normalize('NFKC');
   const text = original.toLowerCase();
   const found = terms.filter(k => termInText(text, k) && !onlyInNameLists(original, text, k));

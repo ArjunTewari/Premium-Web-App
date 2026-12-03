@@ -20,6 +20,7 @@ const REGISTRY = {
   "air-quality": require("./air-quality"),
   climate: require("./climate"),
   sustainability: require("./sustainability"),
+  all: require("./all"),
 };
 const DEFAULT_ID = "air-quality";
 
@@ -132,7 +133,7 @@ for (const fw of Object.values(REGISTRY)) {
 
 /** What the web app needs to offer a framework and fill its defaults. */
 function listFrameworks() {
-  return Object.values(REGISTRY).map((fw) => ({
+  return Object.values(REGISTRY).filter((fw) => !fw.countEveryPost).map((fw) => ({
     id: fw.id, name: fw.name, short: fw.short,
     topics: fw.topics.map((t) => ({ key: t.key, label: t.label })),
     defaultScope: fw.defaultScope, aeoQuestions: fw.aeoQuestions,

@@ -141,6 +141,8 @@ export function deriveReport(
   const subject = base.orgs.find((o) => o.toLowerCase() === want);
   if (!subject) throw new Error(`"${org}" is not one of the organisations in this report.`);
 
+  // an All scopes report has no per-subject benchmark: its scorecard is Press + Social, not the three-channel one a benchmark reads
+  if (/<meta name="emerald-framework" content="all">/i.test(fullHtml.slice(0, 20000))) throw new Error("A benchmark or snapshot cannot be made from an All scopes report.");
   if (range && type !== "snapshot") throw new Error("A shorter period is available for snapshots only.");
   const html = dash.buildSingleOrgDashboard(fullHtml, {
     org: subject,
