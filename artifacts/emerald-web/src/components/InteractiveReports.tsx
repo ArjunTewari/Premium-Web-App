@@ -381,7 +381,7 @@ function Explorer({ entry, onBack }: { entry: IndexEntry; onBack: () => void }) 
         </div>
       </Section>
 
-      <Section n={2} title="Send this report" note="The report you have chosen, as a stand-alone page: scope summary, a chart for each of posts and articles, the benchmark table and the top posts.">
+      <Section n={2} title="Send this report" note="The report you have chosen, as a stand-alone page. The Full report of all organisations is the long report made by the same run (when it has one); a chosen topic or organisation is a page with the scope summary, a chart for each of posts and articles, the benchmark table and the top posts.">
         <div style={{ ...card, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <a href={reportUrl} target="_blank" rel="noopener noreferrer" style={{ ...chip(false), textDecoration: "none" }}>Open it ↗</a>
