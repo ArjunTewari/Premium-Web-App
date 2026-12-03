@@ -155,6 +155,54 @@ async function labelPosts(posts, { askClaude, cache = {}, batchSize = 30, model 
   return posts;
 }
 
+// ── Articles found by organisation name (the All scopes run) ─────────────────
+const ARTICLE_SYSTEM = "You are a careful analyst who sorts news articles by subject. Follow the instructions exactly and reply with only the JSON asked for.";
+
+function articleBatchPrompt(batch) {
+  const defs = SCOPES.map((s) => `${s.code} = ${s.label}: ${s.rule}`).join("\n");
+  const list = batch.map((a, i) => `[${i}] (${a.source}, mentions ${a.org}) ${a.title.slice(0, 200)} — ${String(a.text || "").replace(/\s+/g, " ").slice(0, 400)}`).join("\n");
+  return `Sort each news article below into exactly ONE scope, by what the article is MAINLY about.
+
+SCOPES
+${defs}
+
+RULES
+- Choose by the article's main subject. The organisation named is only where the article was found: an article that merely quotes or lists the organisation is judged by what the article itself is about.
+- If an article is about two subjects, pick the one it leads with.
+- Every article gets one code: AQ, CL, SU or OT.
+
+ARTICLES
+${list}
+
+Reply with ONLY a JSON array with one entry per article, in this form: [{"i":0,"s":"AQ"},{"i":1,"s":"OT"}]`;
+}
+
+/**
+ * Label the articles the same way posts are labelled: by url in `cache`, a batch that misses some is asked once more,
+ * and an article still without a label keeps scope null (nothing is guessed). Sets `scope` on each article.
+ */
+async function labelArticles(articles, { askClaude, cache = {}, batchSize = 20, model = process.env.SCOPE_CLAUDE_MODEL || "sonnet", log = () => {} }) {
+  const todo = articles.filter((a) => !cache[a.url]);
+  const batches = [];
+  for (let i = 0; i < todo.length; i += batchSize) batches.push(todo.slice(i, i + batchSize));
+  let done = 0;
+  await Promise.all(batches.map(async (batch) => {
+    let pending = batch;
+    for (let attempt = 0; attempt < 2 && pending.length; attempt++) {
+      let labels = {};
+      try { labels = parseLabels(await askClaude(articleBatchPrompt(pending), { model, system: ARTICLE_SYSTEM }), pending.length); }
+      catch (e) { log(`  scope labelling: an article batch failed (${String(e.message).split("\n")[0]})`); }
+      const rest = [];
+      pending.forEach((a, i) => { if (labels[i]) cache[a.url] = labels[i]; else rest.push(a); });
+      pending = rest;
+    }
+    done += batch.length;
+    log(`  scope labelling: ${done}/${todo.length} articles`);
+  }));
+  for (const a of articles) a.scope = cache[a.url] || null;
+  return articles;
+}
+
 // ── Articles (press and TV) ─────────────────────────────────────────────────
 // TV = the five channel sites the app already treats as TV; everything else it collects is press.
 const TV_OUTLETS = ["NDTV", "News18", "India Today", "India TV", "ABP News"];
@@ -209,7 +257,7 @@ function sampleArticles(orgs, from, to) {
 
 /** The file the Interactive tab reads. */
 function buildDataset({ posts, articles, from, to, framework, orgs, reportName, generatedAt }) {
-  const unlabelled = posts.filter((p) => !p.scope).length;
+  const unlabelled = posts.filter((p) => !p.scope).length + (articles || []).filter((a) => !a.scope).length;
   return {
     version: 1,
     report: reportName || null,
@@ -229,4 +277,4 @@ function buildDataset({ posts, articles, from, to, framework, orgs, reportName, 
   };
 }
 
-module.exports = { SCOPES, PLATFORMS, TV_OUTLETS, collectArticles, sampleArticles, collectPosts, labelPosts, parseLabels, batchPrompt, buildDataset };
+module.exports = { SCOPES, PLATFORMS, TV_OUTLETS, kindOfOutlet, collectArticles, sampleArticles, collectPosts, labelPosts, labelArticles, articleBatchPrompt, parseLabels, batchPrompt, buildDataset };

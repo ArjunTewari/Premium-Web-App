@@ -94,6 +94,22 @@ export interface FrameworkSummary {
 export const listFrameworks: () => FrameworkSummary[] = fwMod.listFrameworks ?? fwMod.default?.listFrameworks;
 export const frameworkIds: () => string[] = fwMod.frameworkIds ?? fwMod.default?.frameworkIds;
 
+// The "All scopes" run: every post and article of the period, any subject, sorted into scopes and published to Interactive.
+// @ts-ignore — CommonJS module, same interop as above
+import _allScopes from "./all-scopes.js";
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const asMod = _allScopes as any;
+export interface AllScopesResult {
+  name: string; posts: number; articles: number;
+  counts: Record<string, number>; articleCounts: Record<string, number>;
+  costInr: number;
+}
+export const runAllScopes: (
+  cfg: unknown,
+  cb: RunCallback,
+  deps: { publish: (name: string, body: string, entry: Record<string, unknown>) => Promise<boolean> },
+) => Promise<AllScopesResult> = asMod.run ?? asMod.default?.run;
+
 // @ts-ignore — CommonJS module, same interop as above
 import _checkpoint from "./checkpoint.js";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

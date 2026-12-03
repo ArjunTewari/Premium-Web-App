@@ -5,9 +5,9 @@ import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, usersTable, orgHandlesTable, reportLogsTable } from "@workspace/db";
 import { requireAuth } from "../middleware/require-auth.js";
-import { type ReportTrendSummary, frameworkIds, listFrameworks, parseCheckpointName, unpackCheckpoint, checkpointMismatch, checkpointFingerprint, checkpointRecountable } from "../pipeline/index.js";
+import { type ReportTrendSummary, runAllScopes, frameworkIds, listFrameworks, parseCheckpointName, unpackCheckpoint, checkpointMismatch, checkpointFingerprint, checkpointRecountable } from "../pipeline/index.js";
 import { generateAndDeliverReport, loadReportHtml, persistReportToGithub, OUT_DIR } from "../lib/generate-report.js";
-import { getCheckpoint, listCheckpoints, isConfigured as isGithubConfigured } from "../lib/report-storage.js";
+import { getCheckpoint, listCheckpoints, putInteractiveDataset, isConfigured as isGithubConfigured } from "../lib/report-storage.js";
 import { CLAUDE_VIA_CLI } from "../lib/preflight.js";
 import { currentReportName, deriveReport, listReportOrgs, parseReportType, priceForType, reportPeriod, reportTypeOfName, reportTypeOfHtml, withReportTag, renderInteractive, INTERACTIVE_TOPICS, type InteractiveTopic } from "../lib/report-types.js";
 import { toClientView } from "../lib/client-view.js";
@@ -50,7 +50,7 @@ if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
 // it writes the result here so the frontend can poll and retrieve it.
 type RunStatus =
   | { status: "running" }
-  | { status: "done"; htmlName: string; costInr: number }
+  | { status: "done"; htmlName: string; costInr: number; interactiveName?: string }
   | { status: "error"; msg: string }
   | { status: "cancelled" };
 
@@ -130,12 +130,23 @@ router.post("/run", requireAuth, async (req: Request, res: Response) => {
   if (cfg.ORGS.length > MAX_ORGS_PER_RUN)
     return res.status(400).json({ error: `A run can include at most ${MAX_ORGS_PER_RUN} organisations; ${cfg.ORGS.length} were selected.` });
 
-  if (!frameworkIds().includes(cfg.FRAMEWORK))
-    return res.status(400).json({ error: `Unknown framework "${cfg.FRAMEWORK}". Available: ${frameworkIds().join(", ")}.` });
+  // "all" is the All scopes run: every post and article of the period, on any subject, sorted into scopes and published to the
+  // Interactive section. It makes no report, so the report type, scope keywords, AI-search questions and saved data do not apply.
+  const allScopes = cfg.FRAMEWORK === "all";
+  if (!allScopes && !frameworkIds().includes(cfg.FRAMEWORK))
+    return res.status(400).json({ error: `Unknown framework "${cfg.FRAMEWORK}". Available: ${[...frameworkIds(), "all"].join(", ")}.` });
+  if (allScopes) {
+    if (body.resumeFrom) return res.status(400).json({ error: "An All scopes run does not use saved data." });
+    if (body.reportType && body.reportType !== "full") return res.status(400).json({ error: "An All scopes run makes Interactive data, not a benchmark or snapshot report." });
+    if (!isGithubConfigured()) return res.status(400).json({ error: "The reports store is not configured, so the Interactive data could not be published." });
+    if (!cfg.APIDIRECT_KEY) return res.status(400).json({ error: "APIDIRECT_KEY is required to collect the social posts." });
+    cfg.SCOPE_KEYWORDS = [];
+    cfg.AEO_QUERIES = [];
+  }
 
   // Resume from saved data (see pipeline/checkpoint.js): nothing is fetched again.
   // The file must exist and must have been saved for exactly this run.
-  if (body.resumeFrom !== undefined && body.resumeFrom !== null && body.resumeFrom !== "") {
+  if (!allScopes && body.resumeFrom !== undefined && body.resumeFrom !== null && body.resumeFrom !== "") {
     const wanted = String(body.resumeFrom);
     if (!parseCheckpointName(wanted)) return res.status(400).json({ error: "resumeFrom is not a saved-data file name." });
     let buf: Buffer | null = null;
@@ -263,18 +274,24 @@ router.post("/run", requireAuth, async (req: Request, res: Response) => {
       }
     }
 
-    const { htmlName, costInr } = await generateAndDeliverReport({
-      cfg,
-      cb,
-      generatedByUsername: (req.user as { username?: string } | undefined)?.username ?? null,
-      recipientEmail: clientEmail,
-      reportType,
-      subjectOrg,
-    });
+    if (allScopes) {
+      const r = await runAllScopes(cfg, cb, { publish: putInteractiveDataset });
+      runStore.set(runId, { status: "done", htmlName: "", costInr: r.costInr, interactiveName: r.name });
+      send("done", { runId, htmlName: "", costInr: r.costInr, interactiveName: r.name, posts: r.posts, articles: r.articles });
+    } else {
+      const { htmlName, costInr } = await generateAndDeliverReport({
+        cfg,
+        cb,
+        generatedByUsername: (req.user as { username?: string } | undefined)?.username ?? null,
+        recipientEmail: clientEmail,
+        reportType,
+        subjectOrg,
+      });
 
-    // Always persist result — the client may already be disconnected.
-    runStore.set(runId, { status: "done", htmlName, costInr });
-    send("done", { runId, htmlName, costInr });
+      // Always persist result — the client may already be disconnected.
+      runStore.set(runId, { status: "done", htmlName, costInr });
+      send("done", { runId, htmlName, costInr });
+    }
   } catch (e: unknown) {
     if ((e as { code?: string } | undefined)?.code === "CANCELLED") {
       runStore.set(runId, { status: "cancelled" });

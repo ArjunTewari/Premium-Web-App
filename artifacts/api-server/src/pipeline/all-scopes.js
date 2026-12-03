@@ -1,0 +1,124 @@
+"use strict";
+/**
+ * all-scopes.js — the "All scopes" run: everything an organisation published in a period, on any subject, sorted into scopes.
+ *
+ * A subject run (air quality, climate, sustainability) can only look for one subject at a time. This run looks for ALL the
+ * content instead and sorts it afterwards:
+ *   1. social posts: each organisation's OWN LinkedIn, X, Instagram and YouTube posts of the period (own-account.js decides
+ *      what is its own — a feed also shows posts other accounts wrote);
+ *   2. articles: every article of the period on the ten fixed outlets (press and TV) that names the organisation, found by
+ *      the organisation's name (exa-collector.js fetchOrgArticles), not by a subject's keywords;
+ *   3. each post and article gets ONE scope — Air quality, Climate, Sustainability or Other — from the Claude CLI
+ *      (post-scopes.js); one that could not be labelled is never guessed, and the run then publishes nothing;
+ *   4. the dataset is published to the Interactive section (interactive/<name>.json + interactive/index.json).
+ * No report is made and no AI-assistant (AEO) measurement is used. Only real posts and articles: no placeholder articles.
+ *
+ * Everything that touches the network or the store is a dependency that can be replaced (tests do), see `deps` below.
+ */
+
+const S = require("./post-scopes");
+const { interactiveName } = require("./report-naming");
+
+const USD_TO_INR = 84;
+const UNIT = { exaSearch: 0.04, apidirectCall: 0.01 }; // the same unit rates as a report's cost (pipeline.js)
+
+function cancelled(cfg) {
+  if (cfg.signal && cfg.signal.aborted) {
+    const e = new Error("Run cancelled");
+    e.code = "CANCELLED";
+    throw e;
+  }
+}
+
+/** One index entry for the Interactive list (what the tab shows before a dataset is opened). */
+function indexEntry(name, ds, body) {
+  const counts = Object.fromEntries(ds.scopes.map((s) => [s.id, ds.posts.filter((p) => p.s === s.id).length]));
+  const articleCounts = Object.fromEntries(ds.scopes.map((s) => [s.id, ds.articles.filter((a) => a.s === s.id).length]));
+  return {
+    name,
+    size: Math.round(Buffer.byteLength(body) / 1024),
+    mtime: new Date().toISOString().slice(0, 16),
+    dateFrom: ds.dateFrom, dateTo: ds.dateTo,
+    orgs: ds.orgs.length, posts: ds.posts.length, articles: ds.articles.length,
+    counts, articleCounts,
+  };
+}
+
+/**
+ * @param cfg  the run configuration: ORGS, DATE_FROM, DATE_TO, the ORG_*_HANDLES maps, APIDIRECT_KEY, YOUTUBE_KEY, EXA_API_KEY, signal
+ * @param cb   log callback (message, level)
+ * @param deps replaceable parts: { SocialER, YouTubeER, fetchOrgArticles, askClaude, publish, costTracker }
+ *             publish(name, body, entry) → Promise<boolean>
+ * @returns { name, posts, articles, counts, costInr }
+ */
+async function run(cfg, cb = () => {}, deps = {}) {
+  const orgs = cfg.ORGS || [];
+  const from = cfg.DATE_FROM, to = cfg.DATE_TO;
+  const SocialER = deps.SocialER || require("./social-er");
+  const YouTubeER = deps.YouTubeER || require("./youtube-er");
+  const fetchOrgArticles = deps.fetchOrgArticles || require("./exa-collector").fetchOrgArticles;
+  const askClaude = deps.askClaude || require("./claude-cli").askClaude;
+  const costTracker = deps.costTracker || require("./claude-client").costTracker;
+  if (!deps.publish) throw new Error("No way to publish the dataset was given.");
+  if (!orgs.length) throw new Error("Choose at least one organisation.");
+
+  costTracker.apidirectCalls = 0;
+  costTracker.exaSearches = 0;
+  cancelled(cfg);
+
+  // 1 — posts
+  cb(`\nSTEP 1/4 — Social posts (own accounts): ${orgs.length} organisations · ${from} → ${to}`, "head");
+  const social = await SocialER.run(cfg, orgs, cb);
+  cancelled(cfg);
+  const youtube = cfg.YOUTUBE_KEY ? await YouTubeER.run(cfg, orgs, cb) : [];
+  if (!cfg.YOUTUBE_KEY) cb("  YouTube key not set — YouTube videos are not included", "warn");
+  cancelled(cfg);
+  // a platform whose collection failed or was cut short is said so in the log: its posts may be incomplete
+  for (const r of social || []) {
+    for (const [label, d] of [["LinkedIn", r.liData], ["X", r.twData], ["Instagram", r.igData]]) {
+      if (d && d.failed) cb(`  ${r.org} · ${label}: collection failed (${d.failReason || "no reason given"}) — its posts may be missing`, "warn");
+      else if (d && d.rawMeta && d.rawMeta.truncated) cb(`  ${r.org} · ${label}: cut short — older posts of the period may be missing`, "warn");
+    }
+  }
+  for (const y of youtube || []) if (y.failed) cb(`  ${y.org} · YouTube: collection failed — its videos may be missing`, "warn");
+  const posts = S.collectPosts(social, from, to, youtube, cfg);
+  cb(`  ${posts.length} own posts in the period`, posts.length ? "ok" : "warn");
+
+  // 2 — articles, found by the organisation's name
+  cb(`\nSTEP 2/4 — Articles naming each organisation (10 outlets, any subject)`, "head");
+  const articles = [];
+  for (const org of orgs) {
+    cancelled(cfg);
+    try {
+      for (const a of await fetchOrgArticles(cfg, org, cb)) articles.push({ org, kind: S.kindOfOutlet(a.source), outlet: a.source, date: a.date, title: a.title, url: a.url, text: a.text, source: a.source, scope: null, sample: false });
+    } catch (e) {
+      // an organisation whose search failed is reported, never silently counted as "no articles"
+      throw new Error(`Article search failed for ${org}: ${e.message}`);
+    }
+  }
+  cb(`  ${articles.length} articles in the period`, articles.length ? "ok" : "warn");
+
+  // 3 — scopes
+  cb(`\nSTEP 3/4 — Sorting ${posts.length} posts and ${articles.length} articles into scopes (Claude)`, "head");
+  cancelled(cfg);
+  await S.labelPosts(posts, { askClaude, log: (m) => cb(m) });
+  cancelled(cfg);
+  await S.labelArticles(articles, { askClaude, log: (m) => cb(m) });
+
+  const name = interactiveName({ dateFrom: from, dateTo: to, orgs: orgs.length });
+  const ds = S.buildDataset({ posts, articles, from, to, framework: "all", orgs: [...orgs], reportName: name });
+  if (ds.unlabelled) throw new Error(`${ds.unlabelled} posts or articles could not be given a scope (a Claude batch failed), so nothing was published. Run again.`);
+
+  // 4 — publish
+  cb(`\nSTEP 4/4 — Publishing to the Interactive section`, "head");
+  cancelled(cfg);
+  const body = JSON.stringify(ds);
+  const entry = indexEntry(name, ds, body);
+  if (!(await deps.publish(name, body, entry))) throw new Error("The dataset was built but could not be stored (check the reports repository token). Nothing was published.");
+  cb(`\n✓ Done — ${name}: ${ds.posts.length} posts · ${ds.articles.length} articles`, "ok");
+
+  const usd = (costTracker.exaSearches || 0) * UNIT.exaSearch + (costTracker.apidirectCalls || 0) * UNIT.apidirectCall;
+  return { name, posts: ds.posts.length, articles: ds.articles.length, counts: entry.counts, articleCounts: entry.articleCounts, costInr: Math.round(usd * USD_TO_INR * 100) / 100 };
+}
+
+module.exports = { run, indexEntry };

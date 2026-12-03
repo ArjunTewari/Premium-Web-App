@@ -252,6 +252,42 @@ export async function getInteractiveDataset(name: string): Promise<string | null
   return await res.text();
 }
 
+// Publish one Interactive dataset: the file, then its line in interactive/index.json (replacing an earlier line of the same
+// name). The index is re-read and written again if another write landed in between. True only when both were written.
+export async function putInteractiveDataset(name: string, body: string, entry: Record<string, unknown>): Promise<boolean> {
+  if (!isConfigured()) return false;
+  if (!/^[A-Za-z0-9._-]+\.json$/.test(name) || name === "index.json") return false;
+  if (!(await putFile(`interactive/${name}`, body, `Add interactive dataset: ${name}`))) return false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await githubRequest(`/contents/interactive/index.json?ref=${branch()}`);
+    let sha: string | undefined;
+    let reports: { name?: string }[] = [];
+    if (res && res.ok) {
+      const cur = (await res.json().catch(() => null)) as { content?: string; sha?: string } | null;
+      sha = cur?.sha;
+      try { reports = (JSON.parse(Buffer.from(cur?.content ?? "", "base64").toString("utf8")) as { reports?: { name?: string }[] }).reports ?? []; } catch { reports = []; }
+    } else if (res && res.status !== 404) {
+      return false; // could not read the index: do not overwrite it blind
+    }
+    const next = [...reports.filter((r) => r.name !== name), entry as { name?: string }];
+    const put = await githubRequest(`/contents/interactive/index.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: `Update interactive index: ${name}`,
+        content: Buffer.from(JSON.stringify({ reports: next }, null, 2), "utf8").toString("base64"),
+        branch: branch(),
+        ...(sha ? { sha } : {}),
+      }),
+    });
+    if (put?.ok) return true;
+    if (put?.status === 409 || put?.status === 422) continue;
+    logger.warn({ status: put?.status }, "GitHub interactive index write failed");
+    return false;
+  }
+  return false;
+}
+
 // ── Checkpoints: the data a run collected (gzipped JSON), kept under raw/ ──
 // Separate from reports/ so the Reports and Trends tabs never list them. See
 // pipeline/checkpoint.js: a later run can resume from one without fetching again.
