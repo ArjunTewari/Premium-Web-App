@@ -609,10 +609,16 @@ router.get("/interactive/:name", requireAuth, async (req: Request, res: Response
 async function interactiveReport(name: string, topicIn: unknown, orgsIn: unknown) {
   const body = await getInteractiveDataset(name);
   if (!body) return null;
-  let dataset: { orgs?: string[]; dateFrom?: string; dateTo?: string };
+  let dataset: { orgs?: string[]; dateFrom?: string; dateTo?: string; report?: string | null };
   try { dataset = JSON.parse(body); } catch { return null; }
   const topic = (INTERACTIVE_TOPICS as readonly string[]).includes(String(topicIn)) ? (String(topicIn) as InteractiveTopic) : "full";
   const orgs = (Array.isArray(orgsIn) ? orgsIn : String(orgsIn ?? "").split("|")).map((o) => String(o)).filter(Boolean).slice(0, 60);
+  // The Full report of all organisations is the long report the same run made (audited, Client View layout). Only a chosen topic
+  // or organisations needs the stand-alone page built from the dataset. A dataset without a stored long report (older runs) falls back to it.
+  if (topic === "full" && !orgs.length && /^All-Scope-[^/\\]+\.html$/i.test(dataset.report ?? "")) {
+    const long = await loadReportHtml(dataset.report as string).catch(() => null);
+    if (long) return { html: long, file: dataset.report as string, topic, orgs, dataset };
+  }
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const file = `${name.replace(/\.json$/i, "")}-${topic === "full" ? "Full" : slug(topic)}${orgs.length === 1 ? `-${slug(orgs[0])}` : orgs.length > 1 ? `-${orgs.length}-selected` : ""}.html`;
   return { html: renderInteractive(dataset, { topic, orgs }), file, topic, orgs, dataset };
