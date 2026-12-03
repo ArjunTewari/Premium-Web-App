@@ -30,7 +30,7 @@ const PLATFORMS = [
 const isCount = (n) => Number.isFinite(n) && n >= 0 && Math.floor(n) === n;
 const sum = (xs) => xs.reduce((s, v) => s + (Number(v) || 0), 0);
 
-function checkDeterministic({ ORGS, data, socialERResults = [], execF, html = "" }) {
+function checkDeterministic({ ORGS, data, socialERResults = [], execF, html = "", noAeo = false }) {
   const errors = [];
   const warnings = [];
   let checks = 0;
@@ -96,7 +96,8 @@ function checkDeterministic({ ORGS, data, socialERResults = [], execF, html = ""
   }
 
   // ── share of voice arithmetic ──
-  for (const dim of ["pressShare", "llmShare", "socialShare"]) {
+  // All scopes has no AI-assistant measurement: its share of voice has two channels, press and social.
+  for (const dim of noAeo ? ["pressShare", "socialShare"] : ["pressShare", "llmShare", "socialShare"]) {
     const total = sum(ORGS.map((o) => data[o]?.[dim]));
     const raw = dim === "pressShare" ? "sov" : dim === "llmShare" ? "aeo" : "social";
     if (sum(ORGS.map((o) => data[o]?.[raw])) > 0) {
@@ -107,8 +108,8 @@ function checkDeterministic({ ORGS, data, socialERResults = [], execF, html = ""
     const d = data[org];
     if (!d) continue;
     check(d.score >= 0 && d.score <= 100, org, "share of voice", `overall score ${d.score} is outside 0–100`);
-    const mean = (d.pressShare + d.llmShare + d.socialShare) / 3;
-    check(Math.abs(mean - d.score) <= 0.2, org, "share of voice", `overall score ${d.score} is not the average of its three shares (${mean.toFixed(1)})`);
+    const mean = noAeo ? (d.pressShare + d.socialShare) / 2 : (d.pressShare + d.llmShare + d.socialShare) / 3;
+    check(Math.abs(mean - d.score) <= 0.2, org, "share of voice", `overall score ${d.score} is not the average of its ${noAeo ? "two" : "three"} shares (${mean.toFixed(1)})`);
   }
 
   // ── executive summary numbers, re-checked on the final text ──
@@ -124,7 +125,7 @@ function checkDeterministic({ ORGS, data, socialERResults = [], execF, html = ""
 }
 
 // The evidence pack the independent reviewer sees: figures and post excerpts, nothing else.
-function buildEvidencePack({ ORGS, data, socialERResults = [], youtubeERResults = [], execF = [], actions = [], dateFrom, dateTo, subject }) {
+function buildEvidencePack({ ORGS, data, socialERResults = [], youtubeERResults = [], execF = [], actions = [], dateFrom, dateTo, subject, noAeo = false }) {
   const clip = (s, n) => String(s || "").replace(/\s+/g, " ").slice(0, n);
   const excerpt = (text, kw) => {
     const t = String(text || "");
@@ -148,6 +149,7 @@ function buildEvidencePack({ ORGS, data, socialERResults = [], youtubeERResults 
   };
   return {
     subject, reportPeriod: { from: dateFrom, to: dateTo },
+    ...(noAeo ? { scopeNote: "This report counts every post and article whatever its subject (air quality, climate, sustainability or other). Do not report a post for being off-topic." } : {}),
     organisations: ORGS.map((org) => {
       const d = data[org] || {};
       const s = socialERResults.find((r) => r.org === org) || {};
@@ -155,9 +157,11 @@ function buildEvidencePack({ ORGS, data, socialERResults = [], youtubeERResults 
       return {
         org,
         press: { articles: d.total, authoritativePct: d.authPct, dataSpecificPct: d.dataPct },
-        aiVisibilityScore: d.aeo,
+        ...(noAeo ? {} : { aiVisibilityScore: d.aeo }),
         social: { presencePointsOf10: s.presenceScore, linkedin: platform(s.liData), x: platform(s.twData), instagram: platform(s.igData), youtube: y && { videos: y.videoCount ?? y.videos, subscribers: y.subscribers, avgEngagementRatePct: y.avgER } },
-        shareOfVoice: { press: d.pressShare, ai: d.llmShare, social: d.socialShare, overall: d.score },
+        shareOfVoice: noAeo
+          ? { press: d.pressShare, social: d.socialShare, overall: d.score, note: "overall = the average of the press share and the social share; the AI-assistant measurement is not used in this report" }
+          : { press: d.pressShare, ai: d.llmShare, social: d.socialShare, overall: d.score },
       };
     }),
     executiveSummary: (execF || []).map((f) => (typeof f === "string" ? clip(f, 600) : clip(JSON.stringify(f), 700))),

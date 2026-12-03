@@ -20,8 +20,8 @@
  *   A snapshot / benchmark is about one organisation, so the organisation (not "1orgs") is in the name; without it two
  *   snapshots of the same period would overwrite each other.
  */
-const SUBJECT_BY_FRAMEWORK = { "air-quality": "AQ", climate: "Climt", sustainability: "Sust" };
-const SUBJECTS = ["AQ", "Climt", "Sust"];
+const SUBJECT_BY_FRAMEWORK = { "air-quality": "AQ", climate: "Climt", sustainability: "Sust", all: "All" };
+const SUBJECTS = ["AQ", "Climt", "Sust", "All"];
 const KINDS = { full: "Full", snap: "Snap", snapshot: "Snap", bench: "Bench", benchmark: "Bench" };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -82,10 +82,12 @@ const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 function reportName({ subject = "AQ", kind = "Full", dateFrom, dateTo, orgs, org }) {
   const s = SUBJECTS.find((x) => x.toLowerCase() === String(subject).toLowerCase()) || SUBJECT_BY_FRAMEWORK[subject];
   const k = KINDS[String(kind).toLowerCase()];
-  if (!s) throw new Error(`subject must be AQ, Climt or Sust (got ${subject})`);
+  if (!s) throw new Error(`subject must be AQ, Climt, Sust or All (got ${subject})`);
+  if (s === "All" && String(kind).toLowerCase() !== "full") throw new Error("All scopes has only the full report");
   if (!k) throw new Error(`kind must be Full, Snap or Bench (got ${kind})`);
   const p = period(dateFrom, dateTo);
-  if (k === "Full") return `${s}-Full-${p}-${orgs}orgs.html`;
+  // The All scopes report pairs with the Interactive file of the same period (All-Scope-<period>-<n>orgs.json).
+  if (k === "Full") return s === "All" ? `All-Scope-${p}-${orgs}orgs.html` : `${s}-Full-${p}-${orgs}orgs.html`;
   if (!org) throw new Error("a snapshot or benchmark needs the organisation");
   return `${s}-${k}-${slug(org)}-${p}.html`;
 }
@@ -106,6 +108,7 @@ function derivedKindOfName(name) {
 
 /** The subject code a stored name starts with (new or legacy TMP-/aq- names). */
 function subjectOfName(name) {
+  if (/^All-Scope-/i.test(String(name))) return "All";
   const m = /^(AQ|Climt|Sust)-/i.exec(String(name));
   if (m) return SUBJECTS.find((x) => x.toLowerCase() === m[1].toLowerCase());
   if (/^TMP-Climate-/i.test(name)) return "Climt";

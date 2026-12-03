@@ -100,14 +100,18 @@ import _allScopes from "./all-scopes.js";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const asMod = _allScopes as any;
 export interface AllScopesResult {
-  name: string; posts: number; articles: number;
+  name: string; reportName: string; posts: number; articles: number;
   counts: Record<string, number>; articleCounts: Record<string, number>;
   costInr: number;
 }
 export const runAllScopes: (
   cfg: unknown,
   cb: RunCallback,
-  deps: { publish: (name: string, body: string, entry: Record<string, unknown>) => Promise<boolean> },
+  deps: {
+    publish: (name: string, body: string, entry: Record<string, unknown>) => Promise<boolean>;
+    /** makes, audits and stores the long report from the saved-data form the generator resumes from; throws when it fails */
+    report?: (resumeCheckpoint: unknown) => Promise<{ htmlName: string }>;
+  },
 ) => Promise<AllScopesResult> = asMod.run ?? asMod.default?.run;
 
 // @ts-ignore — CommonJS module, same interop as above

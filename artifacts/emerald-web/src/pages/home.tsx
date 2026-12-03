@@ -544,7 +544,7 @@ export default function Home() {
 
   const activeFramework = frameworks.find((f) => f.id === framework);
   // "All scopes" is not a subject: it collects every post and article of the period on any subject, sorts them into scopes and
-  // publishes straight to the Interactive tab. No report is made, so the report type, scope keywords and AEO questions do not apply.
+  // makes the long report (Press + Social, Client View layout) and publishes the Interactive data. The report type, scope keywords and AEO questions do not apply.
   const isAll = framework === "all";
   const defaultScopeFor = (id: string) => frameworks.find((f) => f.id === id)?.defaultScope ?? DEFAULT_SCOPE;
   const defaultAeoFor = (id: string) => frameworks.find((f) => f.id === id)?.aeoQuestions ?? DEFAULT_AEO_QUERIES;
@@ -1871,14 +1871,14 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
                     </div>
                     <div style={{ fontSize: 10, color: C.muted, marginTop: 6, fontFamily: "'DM Mono', monospace" }}>
                       {isAll
-                        ? "Collects all the content published in the period: the organisations' own social posts and every article that names them, on any subject. Each is sorted into Air quality, Climate, Sustainability or Other and published to the Interactive tab (no report is made)."
+                        ? "Collects all the content published in the period: the organisations' own social posts and every article that names them, on any subject. Each is sorted into Air quality, Climate, Sustainability or Other and made into the long report (Press + Social, Client View layout) in the Reports tab and published to the Interactive tab. Nothing is published if the report fails its checks."
                         : "Sets the topics, filter words and AI-search questions used for this run."}
                     </div>
                   </div>
                 )}
                 {isAll ? (
                   <div style={{ marginTop: 14, fontSize: 12, color: C.muted, fontFamily: "'DM Mono', monospace", lineHeight: 1.6 }}>
-                    REPORT TYPE, scope keywords and AEO questions are not used by All scopes: the result is Interactive data, not a report.
+                    REPORT TYPE, scope keywords and AEO questions are not used by All scopes: the result is the long report plus Interactive data.
                   </div>
                 ) : (
                 <div style={{ marginTop: 14 }}>
@@ -2263,17 +2263,34 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
         {result && result.interactiveName && (
           <div style={{ background: "rgba(76,175,116,.06)", border: "1px solid rgba(76,175,116,.25)", borderRadius: 12, padding: 20, marginTop: 18 }}>
             <div style={{ fontSize: 18, fontWeight: 600, color: C.green, marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span>✓ Published to Interactive</span>
+              <span>{result.htmlName ? "✓ Report and Interactive data published" : "✓ Published to Interactive"}</span>
               {result.costInr != null && (
                 <span style={{ fontSize: 18, fontWeight: 500, fontFamily: "'DM Mono', monospace", color: C.gold }}>₹{result.costInr.toFixed(2)}</span>
               )}
             </div>
-            <div style={{ fontSize: 14, color: C.muted, fontFamily: "'DM Mono', monospace", marginBottom: 14, wordBreak: "break-all" }}>{result.interactiveName}</div>
-            <button
-              type="button"
-              onClick={() => setActiveTab("interactive")}
-              style={{ padding: "8px 16px", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "'Space Grotesk', sans-serif", background: C.gold, color: "var(--bg-app)", border: `1px solid ${C.gold}` }}
-            >Open in Interactive</button>
+            <div style={{ fontSize: 14, color: C.muted, fontFamily: "'DM Mono', monospace", marginBottom: 14, wordBreak: "break-all" }}>{result.htmlName || result.interactiveName}</div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              {result.htmlName && (
+                <>
+                  {/* the long report is the Client View layout already; it is stored in the Reports tab */}
+                  <a
+                    href={`/api/view/${encodeURIComponent(result.htmlName)}`}
+                    target="_blank" rel="noopener"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 16px", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: "pointer", textDecoration: "none", background: "rgba(76,175,116,.15)", color: C.green, border: `1px solid rgba(76,175,116,.35)`, fontFamily: "'Space Grotesk', sans-serif" }}
+                  >👁 View report</a>
+                  <a
+                    href={`/api/download/${encodeURIComponent(result.htmlName)}`}
+                    download={result.htmlName}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 16px", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: "pointer", textDecoration: "none", background: C.green, color: C.bg, fontFamily: "'Space Grotesk', sans-serif", border: "none" }}
+                  >⬇ Report</a>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveTab("interactive")}
+                style={{ padding: "8px 16px", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "'Space Grotesk', sans-serif", background: C.gold, color: "var(--bg-app)", border: `1px solid ${C.gold}` }}
+              >Open in Interactive</button>
+            </div>
           </div>
         )}
         {result && !result.interactiveName && (

@@ -34,6 +34,7 @@ Look for, and report only what you can point to in the pack:
 6. Data presented as a real zero although it was not collected. A platform marked collected:false is shown in the report as unavailable (a cross), never as a measured zero — do NOT report that as an error. Report it (as a warning) only if you see it described or scored as a measured absence of activity in the summary.
 
 Rules:
+- If the pack carries a "scopeNote", it states what the report counts: follow it (for example, it may say posts are counted whatever their subject).
 - severity "error" = a figure or statement is wrong or unsupported, and you can show it from the pack. severity "warning" = suspicious but not provable from the pack.
 - Do not comment on style, wording, formatting or choice of method. Do not invent problems. If the pack is consistent, return verdict "pass" and an empty findings list.
 - "evidence" must quote the specific values from the pack. "where" names the section (for example "X posts", "executive summary").

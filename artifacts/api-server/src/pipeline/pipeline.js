@@ -1116,7 +1116,8 @@ ${batchText}`;
     data[org].pressShare  = +pShare.toFixed(1);
     data[org].llmShare    = +lShare.toFixed(1);
     data[org].socialShare = +sShare.toFixed(1);
-    data[org].score = +((pShare + lShare + sShare) / 3).toFixed(1);
+    // All scopes has no AI-assistant (LLM) measurement: its overall share of voice is the average of the press and social shares.
+    data[org].score = +((pShare + lShare + sShare) / (fwNow().noAeo ? 2 : 3)).toFixed(1);
     cb(
       `  ${org}: SoV ${data[org].score}% (P ${data[org].pressShare}% · L ${data[org].llmShare}% · S ${data[org].socialShare}%)`,
       "ok",
@@ -1178,7 +1179,8 @@ ${batchText}`;
   // bounded to graphs/exec-summary-graph.js's MAX_RETRIES extra attempts.
   const ExecSummaryGraph = require("./graphs/exec-summary-graph");
   let execAudit = { issues: [], checked: 0 };
-  try {
+  // All scopes has no Executive Summary and no Action Matrix (it is the Client View layout): nothing is asked of the model here.
+  if (!fwNow().noSummary) try {
     const result = await ExecSummaryGraph.run({ cfg, data, ORGS, DATE_FROM, DATE_TO, orgSummary, cb, notCollected: ORGS.filter(failedCollection) });
     execF = result.execF;
     execAudit = result.execAudit;
@@ -1190,7 +1192,7 @@ ${batchText}`;
   // Per-org action matrix now lives in graphs/action-matrix-graph.js — a
   // LangGraph fan-out (one Send per org) with real per-org retry, instead
   // of the original strictly-sequential timeout-as-skip loop.
-  try {
+  if (!fwNow().noSummary) try {
     const ActionMatrixGraph = require("./graphs/action-matrix-graph");
     const result = await ActionMatrixGraph.run({ cfg, ORGS, orgSummary, emerging, cb });
     actions = result.actions;
@@ -1241,6 +1243,13 @@ ${batchText}`;
       cb(`  HTML build error: ${e.message}\n${e.stack?.split("\n").slice(0,4).join("\n")}`, "err");
       throw e;
     }
+    // All scopes: the Client View layout without the sections that do not apply, and wording that reads for every subject.
+    if (fwNow().noSummary) {
+      const AS = require("./all-scopes-html");
+      const r = AS.rewordHtml(AS.dropSections(h));
+      h = r.html;
+      if (r.missing.length) cb(`  All scopes wording: ${r.missing.length} template text(s) not found — the page was built with their original words`, "warn");
+    }
     // ── SENTINEL (report): post-build audit — self-heal section numbering ────
     try {
       const audit = Sentinel.auditSectionNumbering(h);
@@ -1261,7 +1270,7 @@ ${batchText}`;
 
   // ── AUDIT: last gate. Rule checks + independent Claude CLI review. A failed or
   // incomplete audit stops the run here — nothing is written, stored or sent.
-  const auditCtx = () => ({ ORGS, data, socialERResults, youtubeERResults, aeoResults, execF, actions, html, dateFrom: DATE_FROM, dateTo: DATE_TO, subject: fwNow().subject });
+  const auditCtx = () => ({ ORGS, data, socialERResults, youtubeERResults, aeoResults, execF, actions, html, dateFrom: DATE_FROM, dateTo: DATE_TO, subject: fwNow().subject, noAeo: !!fwNow().noAeo });
   let auditResult = await Audit.runAudit(auditCtx(), cb);
 
   // An error about the executive summary's TEXT can be repaired: write it again with what the reviewer found
@@ -1330,7 +1339,8 @@ ${batchText}`;
   // ── Build PPTX ──────────────────────────────────────────────────────────
   const pptxFile = path.join(cfg.outDir, `${base}.pptx`);
   let pptxName = `${base}.pptx`;
-  try {
+  if (fwNow().noSummary) pptxName = ""; // All scopes: no slide deck
+  else try {
     cb(`  Building PowerPoint...`);
     await buildPPTX(
       data, {}, emerging, execF, actions, arts,
@@ -1445,7 +1455,8 @@ ${batchText}`;
     ),
   };
 
-  return { htmlFile, htmlName: `${base}.html`, pptxFile, pptxName, cost, trendSummary };
+  // All scopes' trends come from its Interactive datasets, not from a report's scores (which are Press + Social only)
+  return { htmlFile, htmlName: `${base}.html`, pptxFile, pptxName, cost, trendSummary: fwNow().noSummary ? undefined : trendSummary };
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -3375,11 +3386,12 @@ ${hasAEO ? `<div style="background:var(--surface2);border:1px solid var(--border
     const socCont   = d.socialShare;
     const uid = `sc_${org.replace(/\W/g,'_')}`;
 
+    const noAeo = !!fwNow().noAeo; // All scopes: no AI-assistant (LLM) measurement
     const components = [
       { label:'Press',   desc:"Press score (articles × 2.5) as a share of all orgs’ press — equal-weighted",   display: `${d.sov}`,          contrib: pressCont },
       { label:'LLM',     desc:"LLM mentions (max 45: 15 questions × 3 LLMs) as a share of all orgs’ mentions",  display: `${d.aeo || 0}`,     contrib: llmCont   },
       { label:'Social',  desc:"Social presence (0–10) as a share of all orgs’ presence — normalised to match",  display: `${socialScore}/10`, contrib: socCont   },
-    ];
+    ].filter((c) => !(noAeo && c.label === 'LLM'));
 
     const cards = components.map(({ label, desc, display, contrib }) => `
       <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:6px">
@@ -3395,15 +3407,15 @@ ${hasAEO ? `<div style="background:var(--surface2);border:1px solid var(--border
       </div>`).join('');
 
     const breakdown = `<tr id="${uid}" style="display:none">
-      <td colspan="6" style="padding:0">
+      <td colspan="${noAeo ? 5 : 6}" style="padding:0">
         <div style="border-left:3px solid ${col};background:var(--surface2);padding:20px 24px">
           <div style="font-family:monospace;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:${col};margin-bottom:14px">${esc(org)} — Score Breakdown</div>
           <div style="display:flex;align-items:center;gap:12px;padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--border);flex-wrap:wrap">
-            <span style="font-family:monospace;font-size:17px;color:var(--muted)">(${d.pressShare}% + ${d.llmShare}% + ${d.socialShare}%) / 3</span>
+            <span style="font-family:monospace;font-size:17px;color:var(--muted)">${noAeo ? `(${d.pressShare}% + ${d.socialShare}%) / 2` : `(${d.pressShare}% + ${d.llmShare}% + ${d.socialShare}%) / 3`}</span>
             <span style="font-family:monospace;font-size:17px;color:var(--muted)">=</span>
             <span style="font-family:monospace;font-size:31px;font-weight:700;color:${col}">${d.score}%</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">${cards}</div>
+          <div style="display:grid;grid-template-columns:repeat(${components.length},1fr);gap:12px">${cards}</div>
         </div>
       </td>
     </tr>`;
@@ -3412,7 +3424,7 @@ ${hasAEO ? `<div style="background:var(--surface2);border:1px solid var(--border
       <td style="text-align:center;font-family:monospace;font-size:18px;font-weight:700;color:${rankCol(rank)}">${ordinal(rank)}</td>
       <td><span style="font-size:17px;font-weight:700;color:${col};letter-spacing:.04em">${esc(org)}</span></td>
       <td>${sovCell(d.pressShare, d.sov)}</td>
-      <td>${sovCell(d.llmShare, d.aeo || 0)}</td>
+      ${noAeo ? "" : `<td>${sovCell(d.llmShare, d.aeo || 0)}</td>`}
       <td style="text-align:center">${socialCell}</td>
       <td><span style="font-family:monospace;font-size:18px;font-weight:600;color:${col}">${d.score}%</span></td>
     </tr>${breakdown}`;
@@ -3425,11 +3437,11 @@ ${hasAEO ? `<div style="background:var(--surface2);border:1px solid var(--border
         <th style="padding:10px 12px;text-align:center;font-size:15px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap">Rank</th>
         <th style="padding:10px 12px;text-align:left;font-size:15px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)">Organisation</th>
         <th style="padding:10px 12px;text-align:left;font-size:15px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap">Press SoV</th>
-        <th style="padding:10px 12px;text-align:left;font-size:15px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)">LLM SoV</th>
+        ${fwNow().noAeo ? "" : `<th style="padding:10px 12px;text-align:left;font-size:15px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)">LLM SoV</th>`}
         <th style="padding:10px 12px;text-align:center;font-size:15px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap">Social SoV</th>
         <th style="padding:10px 12px;text-align:left;font-size:15px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--amber);white-space:nowrap">Overall SoV</th>
       </tr>
-      <tr style="background:var(--surface);border-bottom:2px solid var(--border)"><td colspan="2" style="padding:8px 12px;font-family:monospace;font-size:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)">Cohort</td>${["Press SoV", "LLM SoV", "Social SoV", "Overall SoV"].map((_, k) => `<td style="padding:8px 12px;${k === 2 ? "text-align:center;" : ""}font-family:monospace;font-size:18px;font-weight:700;color:var(--amber)">100%</td>`).join("")}</tr>
+      <tr style="background:var(--surface);border-bottom:2px solid var(--border)"><td colspan="2" style="padding:8px 12px;font-family:monospace;font-size:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)">Cohort</td>${(fwNow().noAeo ? ["Press SoV", "Social SoV", "Overall SoV"] : ["Press SoV", "LLM SoV", "Social SoV", "Overall SoV"]).map((_, k) => `<td style="padding:8px 12px;${k === (fwNow().noAeo ? 1 : 2) ? "text-align:center;" : ""}font-family:monospace;font-size:18px;font-weight:700;color:var(--amber)">100%</td>`).join("")}</tr>
     </thead>
     <tbody>
       ${scorecardRows}
