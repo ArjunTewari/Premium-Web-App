@@ -61,7 +61,8 @@ function collectPosts(socialERResults, from, to, youtubeERResults, ownCfg) {
       // only the organisation's own posts (a feed also shows posts other accounts wrote)
       if (!OWN.isOwn(platform, p, org, ownCfg, platform === "x" ? metaOf(r.twData) : platform === "ig" ? metaOf(r.igData) : metaOf(r.liData))) return;
       const url = p.url || "";
-      const key = url || `${p.date}|${text.slice(0, 80)}`;
+      // a LinkedIn post is one post whichever of its addresses was returned (own-account.liPostKey)
+      const key = platform === "li" ? OWN.liPostKey(p) : url || `${p.date}|${text.slice(0, 80)}`;
       if (seen.has(key)) return;
       seen.add(key);
       if (platform === "li") {

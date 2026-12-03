@@ -77,5 +77,20 @@ const run = async (s, handle = "org-x") => { script = s; calls.length = 0; const
   o = await run(route({ posts: (pg) => pg === 1 ? { posts: [post(40, "Hello", 14), post(41, "Older", 1)] } : { posts: [] } }), "https://www.linkedin.com/company/fresh-co");
   eq("calls for a quiet company", calls.length <= 3, true);
 
+  // the same post returned under its two addresses (/posts/… and /feed/update/urn:li:activity:…) is one post, with or without the same engagement
+  const ID = "7123456789012345678";
+  o = await run(route({ posts: (pg) => pg === 1 ? { posts: [
+    { url: `https://www.linkedin.com/posts/org_air-quality-brief-activity-${ID}-AbCd`, snippet: "Our air quality brief", date: "2026-10-15T09:00:00Z", likes: 5, comments: 1, shares: 0 },
+    { url: `https://www.linkedin.com/feed/update/urn:li:activity:${ID}`, snippet: "Our air quality brief", date: "2026-10-15T09:00:00Z", likes: 6, comments: 1, shares: 0 },
+  ] } : { posts: [] } }));
+  eq("one post under two addresses counts once, even if the engagement differs", [o.r.postCount, o.r.rawPosts.length], [1, 1]);
+  // saved data that already holds both copies is corrected when it is counted again
+  const both = [
+    { url: `https://www.linkedin.com/posts/org_air-quality-brief-activity-${ID}-AbCd`, snippet: "Our air quality brief", date: "2026-10-15T09:00:00Z", likes: 5, comments: 1, shares: 0 },
+    { url: `https://www.linkedin.com/feed/update/urn:li:activity:${ID}`, snippet: "Our air quality brief", date: "2026-10-15T09:00:00Z", likes: 6, comments: 1, shares: 0 },
+  ];
+  const again = C.reprocessLinkedIn("Org", { ...o.r, rawPosts: both }, kw, () => {});
+  eq("saved data holding both addresses is counted once when re-counted", again.postCount, 1);
+
   console.log(fail ? `${fail} FAILED` : "all passed"); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

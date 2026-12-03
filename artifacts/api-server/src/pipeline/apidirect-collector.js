@@ -339,7 +339,7 @@ async function fetchLinkedInTimeline(companyUrl, dateRange, apiKey) {
     pages++;
     let fresh = 0;
     for (const post of batch) {
-      const key = post.url || `${post.date}:${(post.snippet || post.text || '').slice(0, 80)}`;
+      const key = OWN.liPostKey(post); // one post whichever of its addresses LinkedIn returned
       if (seen.has(key)) continue;
       seen.add(key); out.push(post); fresh++;
     }
@@ -400,7 +400,7 @@ async function fetchLinkedIn(org, liHandle, apiKey, dateRange, aqKw, cb) {
 
   // Raw = every post of the window, before the keyword rule (so the rule can be applied again later).
   const raw = new Map();
-  const addRaw = (post) => { const key = post.url || `${post.date}:${(post.snippet || '').slice(0, 80)}`; if (!raw.has(key)) raw.set(key, post); };
+  const addRaw = (post) => { const key = OWN.liPostKey(post); if (!raw.has(key)) raw.set(key, post); };
 
   if (companyUrl && linkedinMode() === 'timeline') {
     try {
@@ -449,6 +449,9 @@ async function fetchLinkedIn(org, liHandle, apiKey, dateRange, aqKw, cb) {
 function buildLinkedInResult({ org, followers, raw, source, timelinePages, capHit, searchFallback, aqKw, cb, liSlug }) {
   // The same message posted twice (two activity ids, identical text and identical engagement) is one post. Excluding a post
   // therefore excludes its copies too: leaving them in made the copy count the moment its twin was left out (30 Oct, RaahGiri).
+  // The same post under two addresses (/posts/… and /feed/update/urn:li:activity:…) is one post. Saved data from before this was
+  // checked can hold both, so it is applied here too, where saved posts are counted again.
+  { const seenIds = new Set(); raw = raw.filter((p) => { const k = OWN.liPostKey(p); if (seenIds.has(k)) return false; seenIds.add(k); return true; }); }
   const messageKey = (post) => `${liPostText(post).replace(/\s+/g, ' ').trim().slice(0, 200)}|${post.likes || 0}|${post.comments || 0}|${post.shares || 0}`;
   const excludedMessages = new Set(raw.filter((p) => !notExcluded(p)).map(messageKey));
   raw = raw.filter((p) => notExcluded(p) && !excludedMessages.has(messageKey(p)));
