@@ -75,5 +75,13 @@ eq("the prompt lists every post by number", S.batchPrompt(posts).includes("[0] (
   eq("the dataset carries the articles and says when some are samples", [dsA.articles.length === ca.length + sa.length, dsA.articlesSample, dsA.articles[0].k], [true, true, "tv"]);
   eq("the dataset uses short keys", Object.keys(ds.posts[0]).join(","), "o,p,s,d,t,u,l,c,h,v");
 
+  // a LinkedIn post returned under its two addresses is one post (the engagement may differ between the copies)
+  const LID = "7123456789012345678";
+  const dupLi = S.collectPosts([{ org: "A", liData: { rawPosts: [
+    { url: `https://www.linkedin.com/posts/a_title-activity-${LID}-xYz1`, text: "Same post", date: "2026-11-03 10:00:00", likes: "5", comments: "1", shares: "2" },
+    { url: `https://www.linkedin.com/feed/update/urn:li:activity:${LID}`, text: "Same post", date: "2026-11-03 10:00:00", likes: "7", comments: "1", shares: "2" },
+  ] } }], "2026-11-01", "2026-11-07", []);
+  eq("one LinkedIn post under two addresses is collected once", dupLi.length, 1);
+
   console.log(fail ? `${fail} FAILED` : "all passed"); process.exit(fail ? 1 : 0);
 })();

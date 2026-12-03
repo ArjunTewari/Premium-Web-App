@@ -121,4 +121,21 @@ function isOwn(platform, post, org, cfg, meta) {
   return ownerOf(platform, post, identity(org, cfg, meta)) !== false;
 }
 
-module.exports = { splitOwn, isOwn, ownerOf, identity, liPoster, liSlug, norm, nameMatches, slugMatches, STOP };
+/**
+ * The id of a LinkedIn post in any of its addresses. The same post is returned under more than one address (…/posts/<poster>_<title>-activity-<id>-xxxx
+ * and …/feed/update/urn:li:activity:<id>), so the id, not the address, says whether two records are one post. '' when the address has none.
+ */
+function liPostId(url) {
+  const m = /activity[-:](\d{15,})/.exec(String(url || ''));
+  return m ? m[1] : '';
+}
+
+/** What makes a LinkedIn post one post: its activity id, else its address, else its date and start of text. */
+function liPostKey(post) {
+  const p = post || {};
+  const id = liPostId(p.url || p.link);
+  if (id) return `li:${id}`;
+  return p.url || p.link || `${p.date}:${String(p.snippet || p.text || '').slice(0, 80)}`;
+}
+
+module.exports = { splitOwn, isOwn, ownerOf, identity, liPoster, liSlug, liPostId, liPostKey, norm, nameMatches, slugMatches, STOP };
