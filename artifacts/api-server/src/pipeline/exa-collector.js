@@ -19,7 +19,7 @@
 
 const axios = require("axios");
 const { costTracker } = require("./claude-client");
-const { AQ_KEYWORDS, buildOutletMatcher } = require("./firecrawl-common");
+const { AQ_KEYWORDS, ORG_ALIASES, orgMentioned, buildOutletMatcher } = require("./firecrawl-common");
 
 const EXA_ENDPOINT = "https://api.exa.ai/search";
 
@@ -54,7 +54,7 @@ async function exaSearch(query, params) {
     includeDomains: INCLUDE_DOMAINS,
     startPublishedDate: params.startPublishedDate,
     endPublishedDate: params.endPublishedDate,
-    contents: { text: { maxCharacters: 12000 } },
+    contents: { text: { maxCharacters: params.maxCharacters ?? 12000 } },
   };
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -140,4 +140,37 @@ async function fetchCorpus(cfg, cb = () => {}) {
   return out;
 }
 
-module.exports = { fetchCorpus, OUTLET_DOMAINS };
+/**
+ * Every article of the window that NAMES the organisation, on any subject, from the same fixed outlets as the corpus.
+ *
+ * Unlike fetchCorpus (one fixed set of air-quality queries for everyone) this searches by the organisation's name, so the
+ * result is not limited to one subject; the All scopes run labels each article with its subject afterwards. An article is kept
+ * only when its title or text really names the organisation (orgMentioned: same name and alias rules as the weekly reports),
+ * is on an outlet of the list, and is dated inside the window. One Exa search per organisation.
+ * @returns {Promise<object[]>} [{ org, title, url, source, date, text }] (text = the start of the article, for labelling)
+ */
+async function fetchOrgArticles(cfg, org, cb = () => {}) {
+  const { DATE_FROM, DATE_TO, EXA_API_KEY } = cfg;
+  if (!EXA_API_KEY) { cb("  [exa] EXA_API_KEY not set — cannot search articles", "err"); return []; }
+  const start = isoDate(DATE_FROM), end = isoDate(DATE_TO);
+  const names = [org, ...(ORG_ALIASES[org] || []).filter((a) => a.length > 4)].slice(0, 3);
+  const query = `News articles and reports about ${names.join(" / ")}`;
+  const results = await exaSearch(query, { apiKey: EXA_API_KEY, startPublishedDate: start, endPublishedDate: end, numResults: 50, maxCharacters: 4000 });
+  const seen = new Set(), out = [];
+  for (const it of results) {
+    const url = it.url || "";
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const source = outletForUrl(url);
+    if (!source) continue; // off the fixed outlet list
+    const date = (it.publishedDate || "").slice(0, 10);
+    if (!date || date < start || date > end) continue; // no reliable date, or outside the window
+    const text = it.text || "";
+    if (!orgMentioned(`${it.title || ""}\n${text}`, org)) continue; // the article must really name the organisation
+    out.push({ org, title: (it.title || "").replace(/\s+/g, " ").trim(), url, source, date, text: text.slice(0, 600) });
+  }
+  cb(`  [exa] ${org}: ${out.length} article${out.length === 1 ? "" : "s"} naming it`, out.length ? "ok" : "");
+  return out;
+}
+
+module.exports = { fetchCorpus, fetchOrgArticles, OUTLET_DOMAINS };

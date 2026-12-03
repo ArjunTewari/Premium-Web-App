@@ -543,18 +543,22 @@ export default function Home() {
   function withConfirm(message: string, action: () => void) { setConfirmState({ message, onConfirm: action }); }
 
   const activeFramework = frameworks.find((f) => f.id === framework);
+  // "All scopes" is not a subject: it collects every post and article of the period on any subject, sorts them into scopes and
+  // publishes straight to the Interactive tab. No report is made, so the report type, scope keywords and AEO questions do not apply.
+  const isAll = framework === "all";
   const defaultScopeFor = (id: string) => frameworks.find((f) => f.id === id)?.defaultScope ?? DEFAULT_SCOPE;
   const defaultAeoFor = (id: string) => frameworks.find((f) => f.id === id)?.aeoQuestions ?? DEFAULT_AEO_QUERIES;
   const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
   function chooseFramework(id: string) {
     if (id === framework) return;
+    if (id === "all") { setFramework("all"); setReportType("full"); setUseSaved(false); return; }
     const apply = () => {
       setFramework(id);
       setScopeKeywords([...defaultScopeFor(id)]);
       setAeoQueries([...defaultAeoFor(id)]);
     };
-    const edited = !sameList(scopeKeywords, defaultScopeFor(framework)) || !sameList(aeoQueries, defaultAeoFor(framework));
+    const edited = framework !== "all" && !sameList(scopeKeywords, defaultScopeFor(framework)) || !sameList(aeoQueries, defaultAeoFor(framework));
     const name = frameworks.find((f) => f.id === id)?.name ?? id;
     if (edited) withConfirm(`Switch to ${name}? Your edited scope keywords and AI-search questions will be replaced with the ${name} defaults.`, apply);
     else apply();
@@ -614,7 +618,7 @@ export default function Home() {
   const [progress, setProgress] = useState(0);
   const [trendStatus, setTrendStatus] = useState<{ text: string; ok: boolean } | null>(null);
 
-  const [result, setResult] = useState<{ htmlName: string; costInr?: number } | null>(null);
+  const [result, setResult] = useState<{ htmlName: string; costInr?: number; interactiveName?: string } | null>(null);
   const [prevReports, setPrevReports] = useState<ReportFile[]>([]);
   const [trendReports, setTrendReports] = useState<TrendReport[]>([]);
   const [trendsLoading, setTrendsLoading] = useState(false);
@@ -1251,14 +1255,14 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
 
   async function startRun() {
     if (!selectedOrgs.length) { alert("Select at least one organisation."); return; }
-    if (reportType !== "full") {
+    if (!isAll && reportType !== "full") {
       if (selectedOrgs.length < 2) { alert("A benchmark or snapshot needs at least two organisations — the subject and the field."); return; }
       if (!selectedOrgs.includes(subjectOrg)) { alert("Choose the subject organisation for the " + REPORT_TYPE_LABELS[reportType].toLowerCase() + "."); return; }
     }
     setRunning(true); setStopping(false); setLogs([]); setProgress(0); setResult(null); setTrendStatus(null);
     runIdRef.current = null;
 
-    const payload = { orgs: selectedOrgs, orgYtHandles: allOrgHandles, orgTwHandles: allTwHandles, orgIgHandles: allIgHandles, orgLiHandles: allLiHandles, dateFrom, dateTo, clientName, scopeKeywords, aeoQueries, framework, resumeFrom: matchingSaved && useSaved ? matchingSaved.name : undefined, reportType, subjectOrg: reportType === "full" ? undefined : subjectOrg };
+    const payload = { orgs: selectedOrgs, orgYtHandles: allOrgHandles, orgTwHandles: allTwHandles, orgIgHandles: allIgHandles, orgLiHandles: allLiHandles, dateFrom, dateTo, clientName, scopeKeywords, aeoQueries, framework, resumeFrom: matchingSaved && useSaved && !isAll ? matchingSaved.name : undefined, reportType: isAll ? "full" : reportType, subjectOrg: isAll || reportType === "full" ? undefined : subjectOrg };
     const TOTAL_STEPS = 60;
     let stepCount = 0;
 
@@ -1296,7 +1300,7 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
             if (line.startsWith("data:")) data = line.slice(5).trim();
           }
           if (!data) continue;
-          let parsed: { msg?: string; level?: string; htmlName?: string; costInr?: number; runId?: string };
+          let parsed: { msg?: string; level?: string; htmlName?: string; costInr?: number; runId?: string; interactiveName?: string };
           try { parsed = JSON.parse(data); } catch { continue; }
 
           if (event === "runId") {
@@ -1320,7 +1324,7 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
           } else if (event === "done") {
             gotDone = true;
             setProgress(100);
-            setResult({ htmlName: parsed.htmlName!, costInr: parsed.costInr });
+            setResult({ htmlName: parsed.htmlName ?? "", costInr: parsed.costInr, interactiveName: parsed.interactiveName });
             await loadPrev();
           } else if (event === "error") {
             gotDone = true;
@@ -1347,12 +1351,12 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
         try {
           const sr = await fetch(`/api/run/status/${runId}`, { credentials: "include" });
           if (!sr.ok) continue;
-          const s = await sr.json() as { status: string; htmlName?: string; costInr?: number; msg?: string };
-          if (s.status === "done" && s.htmlName) {
+          const s = await sr.json() as { status: string; htmlName?: string; costInr?: number; msg?: string; interactiveName?: string };
+          if (s.status === "done" && (s.htmlName || s.interactiveName)) {
             setProgress(100);
-            setResult({ htmlName: s.htmlName, costInr: s.costInr });
+            setResult({ htmlName: s.htmlName ?? "", costInr: s.costInr, interactiveName: s.interactiveName });
             await loadPrev();
-            setLogs((prev) => [...prev, { msg: `✓ Report recovered — ${s.htmlName}`, level: "ok" }]);
+            setLogs((prev) => [...prev, { msg: `✓ ${s.interactiveName ? "Interactive data" : "Report"} recovered — ${s.interactiveName || s.htmlName}`, level: "ok" }]);
             break;
           } else if (s.status === "error") {
             setLogs((prev) => [...prev, { msg: `✗ Pipeline error: ${s.msg}`, level: "err" }]);
@@ -1853,10 +1857,30 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
                           }}
                         >{f.name}</button>
                       ))}
+                      <button
+                        type="button"
+                        onClick={() => chooseFramework("all")}
+                        style={{
+                          padding: "7px 14px", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: "pointer",
+                          fontFamily: "'Space Grotesk', sans-serif",
+                          background: isAll ? C.gold : "transparent",
+                          color: isAll ? "var(--bg-app)" : C.muted,
+                          border: `1px solid ${isAll ? C.gold : C.border}`,
+                        }}
+                      >All scopes</button>
                     </div>
-                    <div style={{ fontSize: 10, color: C.muted, marginTop: 6, fontFamily: "'DM Mono', monospace" }}>Sets the topics, filter words and AI-search questions used for this run.</div>
+                    <div style={{ fontSize: 10, color: C.muted, marginTop: 6, fontFamily: "'DM Mono', monospace" }}>
+                      {isAll
+                        ? "Collects all the content published in the period: the organisations' own social posts and every article that names them, on any subject. Each is sorted into Air quality, Climate, Sustainability or Other and published to the Interactive tab (no report is made)."
+                        : "Sets the topics, filter words and AI-search questions used for this run."}
+                    </div>
                   </div>
                 )}
+                {isAll ? (
+                  <div style={{ marginTop: 14, fontSize: 12, color: C.muted, fontFamily: "'DM Mono', monospace", lineHeight: 1.6 }}>
+                    REPORT TYPE, scope keywords and AEO questions are not used by All scopes: the result is Interactive data, not a report.
+                  </div>
+                ) : (
                 <div style={{ marginTop: 14 }}>
                   <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--text-muted)", marginBottom: 5, fontFamily: "'DM Mono', monospace" }}>REPORT TYPE</div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -1893,10 +1917,12 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
                     </div>
                   )}
                 </div>
+                )}
               </Card>
             </SlideUp>
 
             {/* Scope keywords */}
+            {!isAll && (<>
             <SlideUp delay={330}>
               <Card>
                 <button
@@ -1990,6 +2016,7 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
                 )}
               </Card>
             </SlideUp>
+            </>)}
           </div>
         </div>
 
@@ -2100,10 +2127,10 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
               {running ? (
                 <>
                   <span style={{ width: 16, height: 16, borderRadius: "50%", border: "2px solid rgba(255,255,255,.3)", borderTopColor: "#fff", display: "inline-block", animation: "ring-spin .7s linear infinite" }} />
-                  Generating Report…
+                  {isAll ? "Collecting all scopes…" : "Generating Report…"}
                 </>
               ) : (
-                <>▶&nbsp; Generate Report</>
+                <>▶&nbsp; {isAll ? "Run All scopes" : "Generate Report"}</>
               )}
             </button>
             {running && (
@@ -2233,7 +2260,23 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
         <div ref={logBoxRef} style={{ display: "none" }} />
 
         {/* ── Results ─────────────────────────────────────────────────── */}
-        {result && (
+        {result && result.interactiveName && (
+          <div style={{ background: "rgba(76,175,116,.06)", border: "1px solid rgba(76,175,116,.25)", borderRadius: 12, padding: 20, marginTop: 18 }}>
+            <div style={{ fontSize: 18, fontWeight: 600, color: C.green, marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span>✓ Published to Interactive</span>
+              {result.costInr != null && (
+                <span style={{ fontSize: 18, fontWeight: 500, fontFamily: "'DM Mono', monospace", color: C.gold }}>₹{result.costInr.toFixed(2)}</span>
+              )}
+            </div>
+            <div style={{ fontSize: 14, color: C.muted, fontFamily: "'DM Mono', monospace", marginBottom: 14, wordBreak: "break-all" }}>{result.interactiveName}</div>
+            <button
+              type="button"
+              onClick={() => setActiveTab("interactive")}
+              style={{ padding: "8px 16px", borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "'Space Grotesk', sans-serif", background: C.gold, color: "var(--bg-app)", border: `1px solid ${C.gold}` }}
+            >Open in Interactive</button>
+          </div>
+        )}
+        {result && !result.interactiveName && (
           <div style={{ background: "rgba(76,175,116,.06)", border: "1px solid rgba(76,175,116,.25)", borderRadius: 12, padding: 20, marginTop: 18 }}>
             <div style={{ fontSize: 18, fontWeight: 600, color: C.green, marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span>✓ Report ready</span>
