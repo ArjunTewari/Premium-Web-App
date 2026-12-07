@@ -48,7 +48,7 @@ const WORDING = [
   ["Share of voice across Press, LLM, and Social. Each channel is normalised to its own cohort share so all three carry equal weight",
     "Share of voice across Press and Social. Each channel is normalised to its own cohort share so both carry equal weight"],
   ["AQ Intelligence Platform v7", "Media Intelligence Platform v7"],
-  ["Data: Serper News API &middot; Claude Haiku 4.5 &middot; LLM AEO probing &middot;", "Data: Exa news search &middot; APIdirect social data &middot; YouTube Data API &middot; Claude &middot;"],
+  ["Data: Serper News API &middot; Codex &middot; LLM AEO probing &middot;", "Data: Exa news search &middot; APIdirect social data &middot; YouTube Data API &middot; Codex &middot;"],
 ];
 // The social section's labels name air quality too; they are replaced everywhere they occur (they are labels, never the text of a post).
 const SOCIAL_LABELS = [
@@ -63,8 +63,8 @@ const SOCIAL_LABELS = [
   [/none matched the AQ keywords/g, "none were found"],
 ];
 // the Topic Ownership Map's description is one long sentence about the 21 air-quality sub-topics
-const TOPIC_SENTENCE = new RegExp(String.raw`Each article is classified into one of \d+ fixed AQ sub-topics by Claude Sonnet[^<]*?distinctions\.`);
-const TOPIC_TEXT = "Each article is sorted into one scope — Air quality, Climate, Sustainability or Other — by Claude, by what it is mainly about.";
+const TOPIC_SENTENCE = new RegExp(String.raw`Each article is classified into one of \d+ fixed AQ sub-topics by Codex\.`);
+const TOPIC_TEXT = "Each article is sorted into one scope — Air quality, Climate, Sustainability or Other — by Codex, by what it is mainly about.";
 
 /** The page without the sections that do not apply, the SENTINEL notes and their navigation, renumbered. */
 function dropSections(html) {

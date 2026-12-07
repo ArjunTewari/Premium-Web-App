@@ -14,10 +14,9 @@
 // Warning — the report is still useful and the gap is visible in it:
 //          YouTube (cells show ✕), Perplexity (not checked: no free endpoint).
 
-// Claude is used only through the Claude CLI. The pipeline still gates features on
-// cfg.CLAUDE_KEY being truthy, so this marker stands in for a key: no Anthropic API
-// key is read, sent or needed anywhere.
-export const CLAUDE_VIA_CLI = "claude-cli";
+// The pipeline still gates model features on cfg.CLAUDE_KEY being truthy.
+// This is a compatibility marker; authentication comes from Codex CLI's ChatGPT sign-in.
+export const CODEX_VIA_CLI = "codex-cli";
 
 export interface PreflightResult {
   fatal: string[];
@@ -52,8 +51,8 @@ async function body(res: Response): Promise<string> {
 
 async function defaultAsk(): Promise<AskFn> {
   // @ts-ignore — CommonJS module, same interop as ../pipeline/index.ts
-  const mod = (await import("../pipeline/claude-cli.js")) as { askClaude?: AskFn; default?: { askClaude: AskFn } };
-  return (mod.askClaude ?? mod.default!.askClaude) as AskFn;
+  const mod = (await import("../pipeline/codex-cli.js")) as { askChatGPT?: AskFn; default?: { askChatGPT: AskFn } };
+  return (mod.askChatGPT ?? mod.default!.askChatGPT) as AskFn;
 }
 
 export async function preflight(cfg: PreflightConfig, fetchImpl: FetchFn = fetch, askImpl?: AskFn): Promise<PreflightResult> {
@@ -64,16 +63,16 @@ export async function preflight(cfg: PreflightConfig, fetchImpl: FetchFn = fetch
 
   if (cfg.CLAUDE_KEY) {
     tasks.push((async () => {
-      out.checked.push("Claude CLI");
+      out.checked.push("Codex CLI");
       try {
         const ask = askImpl ?? (await defaultAsk());
-        await ask("Reply with the single word OK.", { model: "claude-haiku-4-5-20251001", timeoutMs: 90000 });
+        await ask("Reply with the single word OK.", { timeoutMs: 120000 });
       } catch (e) {
         const err = e as Error & { auth?: boolean; retryable?: boolean };
         if (err.retryable && !err.auth && /rate limit|limit/i.test(err.message)) {
-          out.warnings.push(`Claude CLI is rate limited right now; continuing (${err.message}).`);
+          out.fatal.push(`Codex CLI is rate limited right now: ${err.message}`);
         } else {
-          out.fatal.push(`Claude CLI is not usable — nothing that needs Claude can run: ${err.message}`);
+          out.fatal.push(`Codex CLI is not usable: ${err.message}`);
         }
       }
     })());

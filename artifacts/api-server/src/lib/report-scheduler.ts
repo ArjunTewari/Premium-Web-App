@@ -3,8 +3,9 @@ import { eq } from "drizzle-orm";
 import { db, reportSchedulesTable, orgHandlesTable, type ReportSchedule } from "@workspace/db";
 import { logger } from "./logger.js";
 import { generateAndDeliverReport } from "./generate-report.js";
-import { CLAUDE_VIA_CLI } from "./preflight.js";
-import type { RunConfig } from "../pipeline/index.js";
+import { CODEX_VIA_CLI, preflight } from "./preflight.js";
+import { runAllScopes, type RunConfig } from "../pipeline/index.js";
+import { putInteractiveDataset, isConfigured as isGithubConfigured } from "./report-storage.js";
 
 // Fires each active schedule at most once per (IST) Monday, generating the
 // report for the week that just ended: last Monday 00:00 -> yesterday
@@ -76,12 +77,14 @@ async function fireSchedule(schedule: ReportSchedule, mondayDateKey: string): Pr
     DATE_FROM: from,
     DATE_TO: to,
     CLIENT_NAME: schedule.clientName,
-    SCOPE_KEYWORDS: schedule.scopeKeywords ?? [],
+    FRAMEWORK: "all",
+    SCOPE_KEYWORDS: [],
+    AEO_QUERIES: [],
     SERPER_KEY: process.env.SERPER_KEY || "",
-    CLAUDE_KEY: CLAUDE_VIA_CLI, // Claude runs through the Claude CLI; no API key is used
-    OPENAI_KEY: process.env.OPENAI_KEY || "",
-    PERPLEXITY_KEY: process.env.PERPLEXITY_KEY || "",
-    GEMINI_KEY: process.env.GEMINI_KEY || "",
+    CLAUDE_KEY: CODEX_VIA_CLI,
+    OPENAI_KEY: "",
+    PERPLEXITY_KEY: "",
+    GEMINI_KEY: "",
     EXA_API_KEY: process.env.EXA_API_KEY || "",
     YOUTUBE_KEY: process.env.YOUTUBE_KEY || "",
     APIDIRECT_KEY: process.env.APIDIRECT_KEY || "",
@@ -102,17 +105,25 @@ async function fireSchedule(schedule: ReportSchedule, mondayDateKey: string): Pr
   logger.info({ scheduleId: schedule.id, label: schedule.label, from, to }, "report-scheduler: firing");
 
   try {
-    const result = await generateAndDeliverReport({
-      cfg,
-      cb,
-      generatedByUsername: `schedule:${schedule.label}`,
-      recipientEmail: schedule.recipientEmail || null,
+    if (!isGithubConfigured()) throw new Error("Reports storage is not configured for Interactive publishing.");
+    if (!cfg.APIDIRECT_KEY || !cfg.EXA_API_KEY) throw new Error("APIDIRECT_KEY and EXA_API_KEY are needed for an All-Scope run.");
+    const checks = await preflight(cfg);
+    for (const warning of checks.warnings) cb(`PRE-RUN CHECK: ${warning}`, "warn");
+    if (checks.fatal.length) throw new Error(`Pre-run check failed: ${checks.fatal.join(" | ")}`);
+    const result = await runAllScopes(cfg, cb, {
+      publish: putInteractiveDataset,
+      report: (resumeCheckpoint) => generateAndDeliverReport({
+        cfg: { ...cfg, FRAMEWORK: "all", SCOPE_KEYWORDS: [], AEO_QUERIES: [], resumeCheckpoint },
+        cb,
+        generatedByUsername: `schedule:${schedule.label}`,
+        recipientEmail: schedule.recipientEmail || null,
+      }),
     });
     await db
       .update(reportSchedulesTable)
-      .set({ lastRunAt: new Date(), lastRunStatus: `done:${result.htmlName}` })
+      .set({ lastRunAt: new Date(), lastRunStatus: `done:${result.reportName}` })
       .where(eq(reportSchedulesTable.id, schedule.id));
-    logger.info({ scheduleId: schedule.id, htmlName: result.htmlName }, "report-scheduler: completed");
+    logger.info({ scheduleId: schedule.id, htmlName: result.reportName, interactiveName: result.name }, "report-scheduler: completed");
   } catch (err) {
     await db
       .update(reportSchedulesTable)

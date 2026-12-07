@@ -18,7 +18,7 @@
 const axios = require('axios');
 
 const GRAPH_BASE = 'https://graph.facebook.com/v21.0';
-const { askClaude } = require('./claude-cli'); // Claude runs through the CLI, never the API
+const { askChatGPT: askClaude } = require('./codex-cli');
 
 // Default IG handles for tracked AQ orgs
 const ORG_IG_HANDLES = {

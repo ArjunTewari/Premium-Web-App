@@ -10,7 +10,7 @@
  * by reference to keep incrementing it from serperSearch/serperScrape.
  */
 
-const { askClaude } = require("./claude-cli");
+const { askChatGPT } = require("./codex-cli");
 
 // Shared usage counters for one pipeline run. pipeline.js resets these at the
 // top of run() and reads them back at the end to compute the real API cost of
@@ -74,7 +74,7 @@ const CLAUDE_CLASSIFY_MODEL = "claude-sonnet-4-6";
 // API. `key` and `maxTokens` are accepted only so existing call sites keep working:
 // the CLI authenticates with the account's login, and there are no tokens to bill.
 async function callClaude(prompt, key, maxTokens = 2500, model = CLAUDE_MODEL) {
-  return askClaude(prompt, { model });
+  return askChatGPT(prompt);
 }
 
 module.exports = {

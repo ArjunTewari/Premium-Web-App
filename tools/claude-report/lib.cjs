@@ -23,12 +23,12 @@ function useAppModules() {
 // the caller: Claude Code writes the text itself instead of the app calling the Claude CLI.
 function stubClaude(answer) {
   const stub = {
-    askClaude: async (p) => answer(String(p)),
+    askChatGPT: async (p) => answer(String(p)),
     usage: {}, ClaudeCliError: Error, resolveCli: () => ({}), childEnv: () => ({}),
   };
   const orig = Module._load;
   Module._load = function (request, ...rest) {
-    return /(^|[\\/])claude-cli(\.js)?$/.test(request) ? stub : orig.call(this, request, ...rest);
+    return /(^|[\\/])codex-cli(\.js)?$/.test(request) ? stub : orig.call(this, request, ...rest);
   };
 }
 
@@ -39,7 +39,7 @@ function configFromCheckpoint(chk, extra = {}) {
   return {
     ORGS: fp.orgs, DATE_FROM: fp.dateFrom, DATE_TO: fp.dateTo, CLIENT_NAME: "Weekly",
     SCOPE_KEYWORDS: fp.scopeKeywords, AEO_QUERIES: fp.aeoQueries, FRAMEWORK: fp.framework,
-    CLAUDE_KEY: "claude-cli", resumeCheckpoint: chk, ...extra,
+    CLAUDE_KEY: "codex-cli", resumeCheckpoint: chk, ...extra,
   };
 }
 

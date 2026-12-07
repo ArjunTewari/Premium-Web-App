@@ -9,13 +9,13 @@ const prompts = [];
 let execVersion = 0;
 const goodExec = [{ headline: "CREA recorded 2 articles", detail: "CREA recorded 2 articles at 100% data-specific coverage.", section_ref: "§03 AQ Press Analytics" }, { headline: "TERI recorded 1 article", detail: "TERI recorded 1 article.", section_ref: "§03 AQ Press Analytics" }, { headline: "Social presence", detail: "CREA recorded 4/10 social presence.", section_ref: "§Social Media" }];
 const badExec = [{ headline: "Articles by organisation", detail: "CREA and TERI had the same article coverage.", section_ref: "§03 AQ Press Analytics" }, goodExec[1], goodExec[2]];
-const claudeStub = { askClaude: async (p) => {
+const claudeStub = { askChatGPT: async (p) => {
   prompts.push(p);
   if (/Write 3 comparative findings/.test(p)) { execVersion++; return JSON.stringify(/independent reviewer found/.test(p) ? goodExec : badExec); }
   const m = /Generate exactly 4 strategic actions for "([^"]+)"/.exec(p);
   if (m) return JSON.stringify([1, 2, 3, 4].map((i) => ({ org: m[1], priority: "Optimise", area: "Social", action: `a${i}`, rationale: "r" })));
   throw new Error("stub"); }, usage: {}, ClaudeCliError: Error, resolveCli: () => ({}), childEnv: () => ({}) };
-const orig = Module._load; Module._load = function (r, ...a) { return /(^|\/)claude-cli(\.js)?$/.test(r) ? claudeStub : orig.call(this, r, ...a); };
+const orig = Module._load; Module._load = function (r, ...a) { return /(^|\/)codex-cli(\.js)?$/.test(r) ? claudeStub : orig.call(this, r, ...a); };
 const Reviewer = require(path.join(dir, "claude-review.js"));
 const P = require(path.join(dir, "pipeline.js")), CP = require(path.join(dir, "checkpoint.js")), A = require(path.join(dir, "audit.js")), Sentinel = require(path.join(dir, "sentinel.js"));
 let fail = 0; const eq = (n, g, w) => { const ok = JSON.stringify(g) === JSON.stringify(w); if (!ok) fail++; console.log(ok ? "PASS" : "FAIL", n, ok ? "" : `\n  got ${JSON.stringify(g)}\n  want ${JSON.stringify(w)}`); };
@@ -56,7 +56,7 @@ const aeo = { CREA: { mentions: 0, score: 0, llmBreakdown: {}, topResponse: "", 
 const cls1 = (a) => ({ ...a, citation_quality: "Data Cited", aq_relevant: true, aq_subtopic: "General AQ", outlet: "The Hindu" });
 const cpState = () => ({ arts: { CREA: [art("a1"), art("a2")].map(cls1), TERI: [art("t1")].map(cls1) }, cls: { CREA: [], TERI: [] }, exaWhiteSpace: [], aeoResults: aeo, aeoQueriesUsed: ["q?"], socialERResults: social, youtubeERResults: [] });
 const fp = { framework: "air-quality", orgs: ORGS, dateFrom: "2026-10-12", dateTo: "2026-10-18", scopeKeywords: [], aeoQueries: [] };
-const cfgFor = (out, chk) => ({ ORGS, DATE_FROM: fp.dateFrom, DATE_TO: fp.dateTo, CLIENT_NAME: "t", SCOPE_KEYWORDS: [], AEO_QUERIES: [], FRAMEWORK: "air-quality", CLAUDE_KEY: "claude-cli", outDir: out, resumeCheckpoint: chk });
+const cfgFor = (out, chk) => ({ ORGS, DATE_FROM: fp.dateFrom, DATE_TO: fp.dateTo, CLIENT_NAME: "t", SCOPE_KEYWORDS: [], AEO_QUERIES: [], FRAMEWORK: "air-quality", CLAUDE_KEY: "codex-cli", outDir: out, resumeCheckpoint: chk });
 
 (async () => {
   const chk = CP.unpack(CP.pack(fp, cpState(), {}));
@@ -77,8 +77,8 @@ const cfgFor = (out, chk) => ({ ORGS, DATE_FROM: fp.dateFrom, DATE_TO: fp.dateTo
   // reviewer keeps naming the same finding: it is removed in round 2
   prompts.length = 0; execVersion = 0;
   const stillBad = badExec;
-  const claude2 = claudeStub.askClaude;
-  claudeStub.askClaude = async (p) => { if (/Write 3 comparative findings/.test(p)) { prompts.push(p); execVersion++; return JSON.stringify(stillBad); } return claude2(p); };
+  const claude2 = claudeStub.askChatGPT;
+  claudeStub.askChatGPT = async (p) => { if (/Write 3 comparative findings/.test(p)) { prompts.push(p); execVersion++; return JSON.stringify(stillBad); } return claude2(p); };
   reviews = 0;
   Reviewer.review = async (pack) => { reviews++; const has = (pack.executiveSummary || []).some((s) => /Articles by organisation/.test(s)); return has ? { verdict: "fail", findings: [{ severity: "error", org: "CREA", where: "CREA · executive summary ('Articles by organisation')", issue: "wrong", evidence: "x" }], model: "stub" } : { verdict: "pass", findings: [], model: "stub" }; };
   out = fs.mkdtempSync(path.join(os.tmpdir(), "repair2-")); const msgs2 = []; r = null;
@@ -87,7 +87,7 @@ const cfgFor = (out, chk) => ({ ORGS, DATE_FROM: fp.dateFrom, DATE_TO: fp.dateTo
   // (here the rewrite itself still contains a number the data contradicts, which the summary step already removes;
   // either way the finding must be gone and the report written)
   eq("a finding that stays wrong after a rewrite does not reach the report, and the report is written", [!!r, /Articles by organisation/.test(html2), /had the same article coverage/.test(html2)], [true, false, false]);
-  claudeStub.askClaude = claude2;
+  claudeStub.askChatGPT = claude2;
 
   // the reviewer's error names no finding we can identify: every finding is replaced from the data; no model call is made
   prompts.length = 0; reviews = 0;

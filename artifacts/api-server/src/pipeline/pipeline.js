@@ -825,7 +825,7 @@ ${batchText}`;
   }
 
   // ── STEP 2: Classify with Claude ──────────────────────────
-  cb(`\nSTEP 2/6 — Classifying with Claude (batches of 8)...`, "head");
+  cb(`\nSTEP 2/6 — Classifying with Codex (batches of 8)...`, "head");
   checkAbort();
   for (const o of ORGS) cls[o] = [];
 
@@ -893,7 +893,7 @@ ${txt}`;
           cb(`  parse failed: ${raw.slice(0, 80)}`, "err");
         }
       } catch (e) {
-        cb(`  Claude error: ${e.message}`, "err");
+        cb(`  Codex error: ${e.message}`, "err");
       }
       await sleep(500);
     }
@@ -924,8 +924,8 @@ ${txt}`;
     );
   }
 
-  // ── STEP 2c: Citation verification (Claude Haiku) ────────────────────────
-  cb(`\nSTEP 2c/6 — Citation verification (Claude Haiku)...`, "head");
+  // ── STEP 2c: Citation verification (Codex) ────────────────────────
+  cb(`\nSTEP 2c/6 — Citation verification (Codex)...`, "head");
   checkAbort();
   {
     const citLimit = pLimit(4);
@@ -2011,7 +2011,7 @@ async function buildPPTX(
       });
       if (gIdx === ORG_GROUPS.length - 1)
         sl.addText(
-          "Bar length = relative article count per topic · Clustered by Claude Haiku",
+          "Bar length = relative article count per topic · Clustered by Codex",
           {
             x: 0.5,
             y: 6.98,
@@ -3219,7 +3219,7 @@ ${orgsByTotal((o) => outletTotal(o, activeOutlets)).map(({ org, i, total }) => `
     return `<div style="margin-top:28px">
       <div style="font-family:monospace;font-size:15px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted2);margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <span>Dynamic Coverage — ${dynTopics.length} additional topic${dynTopics.length === 1 ? "" : "s"} detected this period</span>
-        <span style="font-size:14px;color:var(--muted);font-weight:400">Topics Claude identified outside the fixed taxonomy above &middot; topics with zero mentions across all orgs are excluded</span>
+        <span style="font-size:14px;color:var(--muted);font-weight:400">Topics Codex identified outside the fixed taxonomy above &middot; topics with zero mentions across all orgs are excluded</span>
       </div>
       <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden"><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:17px"><thead><tr style="background:var(--surface2)">
         <th style="padding:10px 14px;text-align:left;font-size:15px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);position:sticky;left:0;background:var(--surface2);z-index:2;white-space:nowrap">Org</th>
@@ -3324,7 +3324,7 @@ ${hasAEO ? `<div style="background:var(--surface2);border:1px solid var(--border
   }
 
   const clsNotice = ORGS.every((o) => (data[o]?.classified || 0) === 0)
-    ? `<div style="background:rgba(212,160,23,.08);border:1px solid rgba(212,160,23,.3);border-radius:8px;padding:14px 16px;margin-bottom:18px;font-size:18px;color:var(--muted2)"><strong style="color:var(--warn)">&#9888; Classification unavailable</strong> &mdash; Claude API calls failed. Check CLAUDE_KEY and re-run.</div>`
+    ? `<div style="background:rgba(212,160,23,.08);border:1px solid rgba(212,160,23,.3);border-radius:8px;padding:14px 16px;margin-bottom:18px;font-size:18px;color:var(--muted2)"><strong style="color:var(--warn)">&#9888; Classification unavailable</strong> &mdash; Codex CLI calls failed. Check the ChatGPT sign-in and re-run.</div>`
     : "";
 
   function scRow(label, val, color, barPct) {
@@ -3733,11 +3733,11 @@ ${execAudit.issues.length
     : ''}
 <div style="margin-top:20px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.06);font-size:16px;color:var(--muted2);line-height:1.7">
   <strong style="font-weight:600;letter-spacing:.04em">METHODOLOGY</strong> &mdash;
-  Serper News API for media coverage &middot; Claude Sonnet 4.6 for article classification &middot;
+  Serper News API for media coverage &middot; Codex for article classification &middot;
   LLM probing (GPT-4o, Perplexity Sonar, Gemini 1.5 Flash) for AEO visibility &middot;
   Serper web search for Social Media presence (LinkedIn + X/Twitter) &middot;
   Articles filtered to 8 core outlets: TOI, HT, The Hindu, NDTV, News18, India Today, India TV, ABP News &middot;
-  Only articles where the organisation is mentioned in scraped body text and classified as AQ-primary by Claude are included.
+  Only articles where the organisation is mentioned in scraped body text and classified as AQ-primary by Codex are included.
 </div>
 </section>
 <section class="sec" id="sov"><div class="sh"><div class="se">Section 01a</div><h2 class="st">Press Analytics</h2><div class="sd">Per-org AQ article counts, date-filtered. A story naming several tracked orgs counts once for each.</div><div class="sdiv"></div></div>
@@ -3774,7 +3774,7 @@ ${orgsByTotal((o) => outletTotal(o, TV_CHANNELS_HINDI)).map(({ org, i, total }) 
 ${momentumSection(arts, ORGS, DATE_FROM, DATE_TO, spikeAnnotations)}
 
 <section class="sec" id="topics"><div class="sh"><div class="se">Section 02 &mdash; ${TOPICS.length} topics</div><h2 class="st">Topic Ownership Map</h2>
-<div class="sd">Each article is classified into one of ${TOPICS.length} fixed AQ sub-topics by Claude Sonnet — used here because its larger context window and instruction-following accuracy consistently outperforms smaller models (GPT-4o mini, Gemini Flash) on nuanced Indian AQ sub-topic distinctions. Each cell shows article count and representative headlines. Position: <strong style="color:#4ade80">Leader</strong> (&ge;5 articles) &middot; <strong style="color:#fbbf24">Active</strong> (2&ndash;4 articles) &middot; <strong style="color:var(--muted)">Not Present</strong> (0&ndash;1).</div><div class="sdiv"></div></div>
+<div class="sd">Each article is classified into one of ${TOPICS.length} fixed AQ sub-topics by Codex. Each cell shows article count and representative headlines. Position: <strong style="color:#4ade80">Leader</strong> (&ge;5 articles) &middot; <strong style="color:#fbbf24">Active</strong> (2&ndash;4 articles) &middot; <strong style="color:var(--muted)">Not Present</strong> (0&ndash;1).</div><div class="sdiv"></div></div>
 ${clsNotice}
 ${topicCards()}
 ${dynamicTopicTable()}</section>
@@ -3793,7 +3793,7 @@ ${scorecards}</section>
 <table class="at"><thead><tr><th>Org</th><th>Priority</th><th>Area</th><th>Action</th><th>Data rationale</th></tr>${(() => { const list = actions || []; if (!list.length) return ""; const cnt = (p) => list.filter((a) => a.priority === p).length; return `<tr style="background:var(--surface)"><td style="font-family:monospace;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)">Cohort</td><td colspan="4" style="font-family:monospace;font-weight:700;color:var(--amber)">${list.length} actions &middot; ${cnt("Fix Now")} Fix Now &middot; ${cnt("Leverage")} Leverage &middot; ${cnt("Optimise")} Optimise &middot; ${cnt("Invest")} Invest</td></tr>`; })()}</thead><tbody>${actionRows}</tbody></table></section>
 
 <footer class="rf">Generated by Emerald AI &middot; AQ Intelligence Platform v7 &middot; ${now}<br>
-Data: Serper News API &middot; Claude Haiku 4.5 &middot; LLM AEO probing &middot; ${tot} articles &middot; ${esc(DATE_FROM)} to ${esc(DATE_TO)}<br>
+Data: Serper News API &middot; Codex &middot; LLM AEO probing &middot; ${tot} articles &middot; ${esc(DATE_FROM)} to ${esc(DATE_TO)}<br>
 <strong style="color:var(--text)">CONFIDENTIAL</strong> &mdash; prepared for ${esc(CLIENT_NAME || "client")}</footer>
 </main></div>
 <script>

@@ -4,7 +4,7 @@
  *
  * The weekly collection already holds every post an organisation published in the period (the keyword test only decides what
  * is COUNTED, it does not discard the rest). This module takes all of them, and labels each with the one scope its subject
- * belongs to: air quality, climate, sustainability, or other. The label is made by the Claude CLI (never the API), in batches.
+ * belongs to: air quality, climate, sustainability, or other. The label is made by Codex CLI in batches.
  *
  *   collectPosts(socialERResults, from, to)  → the posts, one record each (organisation, platform, text, date, engagement)
  *   labelPosts(posts, { askClaude, cache })  → the same posts with `scope` set; a batch that fails is left UNLABELLED
