@@ -21,7 +21,7 @@
  */
 
 const axios = require('axios');
-const { askClaude } = require('./claude-cli'); // Claude runs through the CLI, never the API
+const { askChatGPT: askClaude } = require('./codex-cli');
 const { costTracker } = require('./claude-client'); // shared per-run usage counters
 
 const CLAUDE_MODEL = 'claude-haiku-4-5-20251001';

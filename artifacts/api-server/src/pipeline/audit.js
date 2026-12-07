@@ -182,7 +182,7 @@ async function runAudit(ctx, cb = () => {}) {
   const out = { passed: false, errors: [...det.errors], warnings: [...det.warnings], checks: det.checks, review: { ran: false } };
   if (det.errors.length) { out.summary = summarise(out); return out; }
 
-  cb(`  AUDIT · Claude CLI independent review...`);
+  cb(`  AUDIT · Codex CLI independent review...`);
   try {
     const pack = buildEvidencePack(ctx);
     const review = await Reviewer.review(pack, { cb });
@@ -202,7 +202,7 @@ async function runAudit(ctx, cb = () => {}) {
       out.errors.push({ source: "review", severity: "error", org: "(report)", where: "verdict", issue: "the reviewer returned a fail verdict without listing a finding" });
     }
   } catch (e) {
-    out.errors.push({ source: "review", severity: "error", org: "(audit)", where: "Claude CLI review", issue: `the independent review could not be completed: ${e.message}` });
+    out.errors.push({ source: "review", severity: "error", org: "(audit)", where: "Codex CLI review", issue: `the independent review could not be completed: ${e.message}` });
     cb(`    ✗ review could not be completed: ${e.message}`, "err");
   }
   out.passed = out.errors.length === 0;

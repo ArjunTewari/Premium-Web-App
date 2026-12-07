@@ -7,14 +7,14 @@ const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "resume-test-"));
 // Claude CLI stub: the audit reviewer gets a pass; everything else fails (those steps degrade gracefully).
 let askCalls = [];
 const claudeStub = {
-  askClaude: async (prompt) => { askCalls.push(prompt.slice(0, 60)); if (/independent auditor/.test(prompt)) return '{"verdict":"pass","findings":[]}'; throw new Error("stubbed: no Claude in this test"); },
+  askChatGPT: async (prompt) => { askCalls.push(prompt.slice(0, 60)); if (/independent auditor/.test(prompt)) return '{"verdict":"pass","findings":[]}'; throw new Error("stubbed: no Claude in this test"); },
   usage: { calls: 0, failures: 0 }, ClaudeCliError: Error, resolveCli: () => ({}), childEnv: () => ({}),
 };
 // Any collector module being used would be a failure of "nothing is fetched".
 const touched = [];
 const origLoad = Module._load;
 Module._load = function (req, parent, ...a) {
-  if (/(^|\/)claude-cli(\.js)?$/.test(req)) return claudeStub;
+  if (/(^|\/)codex-cli(\.js)?$/.test(req)) return claudeStub;
   const r = origLoad.call(this, req, parent, ...a);
   return r;
 };
@@ -38,7 +38,7 @@ const social = [
   { org: "Org B", presenceScore: 4, twData: { postCount: 1, totalLikes: 7, totalReplies: 1, totalRetweets: 2, totalViews: 50, followers: 3000, er: 0.3, topPosts: [post(11, "Smog in Delhi", ["smog"])] },
     liData: { postCount: 0, followers: 0, er: 0, topPosts: [] }, igData: { postCount: 0, followers: 0, er: 0, topPosts: [] }, ytChData: { subscribers: 0 } },
 ];
-const baseCfg = () => ({ ORGS, DATE_FROM: "2026-10-12", DATE_TO: "2026-10-18", CLIENT_NAME: "Test", SCOPE_KEYWORDS: [], AEO_QUERIES: [], FRAMEWORK: "air-quality", CLAUDE_KEY: "claude-cli", outDir });
+const baseCfg = () => ({ ORGS, DATE_FROM: "2026-10-12", DATE_TO: "2026-10-18", CLIENT_NAME: "Test", SCOPE_KEYWORDS: [], AEO_QUERIES: [], FRAMEWORK: "air-quality", CLAUDE_KEY: "codex-cli", outDir });
 const state = () => ({ arts: { "Org A": [], "Org B": [] }, cls: { "Org A": [], "Org B": [] }, exaWhiteSpace: [], aeoResults: { "Org A": { mentions: 1, score: 3, llmBreakdown: {}, topResponse: "", questionResults: {} }, "Org B": { mentions: 0, score: 0, llmBreakdown: {}, topResponse: "", questionResults: {} } }, aeoQueriesUsed: ["Which organisations lead research on air quality in India?"], socialERResults: social, youtubeERResults: [] });
 
 (async () => {

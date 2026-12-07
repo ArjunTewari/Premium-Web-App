@@ -65,8 +65,8 @@ eq("an unknown verdict is rejected", bad2, true);
 
 // ── runAudit end to end with the Claude CLI stubbed ──
 const Module = require("module"); const origLoad = Module._load;
-let reply; const claudeStub = { askClaude: async () => { const r = reply(); if (r instanceof Error) throw r; return r; }, usage: {}, ClaudeCliError: Error };
-Module._load = function (req, ...a) { return /claude-cli(\.js)?$/.test(req) ? claudeStub : origLoad.call(this, req, ...a); };
+let reply; const claudeStub = { askChatGPT: async () => { const r = reply(); if (r instanceof Error) throw r; return r; }, usage: {}, ClaudeCliError: Error };
+Module._load = function (req, ...a) { return /codex-cli(\.js)?$/.test(req) ? claudeStub : origLoad.call(this, req, ...a); };
 delete require.cache[require.resolve(path.join(__dirname, "..", "src", "pipeline", "claude-review.js"))];
 delete require.cache[require.resolve(path.join(__dirname, "..", "src", "pipeline", "audit.js"))];
 const A2 = require(path.join(__dirname, "..", "src", "pipeline", "audit.js"));
@@ -85,7 +85,7 @@ const ctxOk = { ORGS, data: data(false), socialERResults: social(false), execF: 
   eq("reviewer warning -> passes, recorded", [r.passed, r.warnings.some((w) => w.source === "review")], [true, true]);
   reply = () => new Error("Claude CLI is not authenticated");
   r = await A2.runAudit(ctxOk);
-  eq("reviewer unavailable -> blocked, never a silent pass", [r.passed, r.errors[0].where], [false, "Claude CLI review"]);
+  eq("reviewer unavailable -> blocked, never a silent pass", [r.passed, r.errors[0].where], [false, "Codex CLI review"]);
   reply = () => "I could not parse this";
   eq("garbage reply -> blocked", (await A2.runAudit(ctxOk)).passed, false);
   reply = () => { throw new Error("must not be called"); };

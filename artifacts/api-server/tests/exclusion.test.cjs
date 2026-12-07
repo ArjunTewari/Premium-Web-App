@@ -4,12 +4,12 @@
 //    they are left out and steps 5-6 run again on the same saved data; 3. that is bounded and disclosed.
 const Module = require("module"); const path = require("path"); const os = require("os"); const fs = require("fs");
 const dir = path.join(__dirname, "..", "src", "pipeline");
-const claudeStub = { askClaude: async (p) => {
+const claudeStub = { askChatGPT: async (p) => {
   if (/Write 3 comparative findings/.test(p)) return JSON.stringify([{ headline: "CREA recorded 2 articles", detail: "CREA recorded 2 articles.", section_ref: "§03 AQ Press Analytics" }, { headline: "TERI recorded 1 article", detail: "TERI recorded 1 article.", section_ref: "§03 AQ Press Analytics" }, { headline: "Social presence", detail: "CREA recorded 6/10 social presence.", section_ref: "§Social Media" }]);
   const m = /Generate exactly 4 strategic actions for "([^"]+)"/.exec(p);
   if (m) return JSON.stringify([1, 2, 3, 4].map((i) => ({ org: m[1], priority: "Optimise", area: "Social", action: `a${i}`, rationale: "r" })));
   throw new Error("stub"); }, usage: {}, ClaudeCliError: Error, resolveCli: () => ({}), childEnv: () => ({}) };
-const orig = Module._load; Module._load = function (r, ...a) { return /(^|\/)claude-cli(\.js)?$/.test(r) ? claudeStub : orig.call(this, r, ...a); };
+const orig = Module._load; Module._load = function (r, ...a) { return /(^|\/)codex-cli(\.js)?$/.test(r) ? claudeStub : orig.call(this, r, ...a); };
 const A = require(path.join(dir, "audit.js")), CP = require(path.join(dir, "checkpoint.js")), P = require(path.join(dir, "pipeline.js")), Reviewer = require(path.join(dir, "claude-review.js")), C = require(path.join(dir, "apidirect-collector.js"));
 let fail = 0; const eq = (n, g, w) => { const ok = JSON.stringify(g) === JSON.stringify(w); if (!ok) fail++; console.log(ok ? "PASS" : "FAIL", n, ok ? "" : `\n  got ${JSON.stringify(g)}\n  want ${JSON.stringify(w)}`); };
 
@@ -96,7 +96,7 @@ const art = (t) => ({ title: t, url: "https://x/" + t, outlet: "The Hindu", date
 const aeo = (o) => ({ mentions: 0, score: 0, llmBreakdown: {}, topResponse: "", questionResults: {} });
 const fp = { framework: "air-quality", orgs: ORGS, dateFrom: "2026-10-12", dateTo: "2026-10-18", scopeKeywords: [], aeoQueries: [] };
 const state = { arts: { CREA: [art("a1"), art("a2")], TERI: [art("t1")] }, cls: { CREA: [], TERI: [] }, exaWhiteSpace: [], aeoResults: { CREA: aeo(), TERI: aeo() }, aeoQueriesUsed: ["q?"], socialERResults: social, youtubeERResults: [] };
-const cfgFor = (out, chk, extra = {}) => ({ ORGS, DATE_FROM: fp.dateFrom, DATE_TO: fp.dateTo, CLIENT_NAME: "t", SCOPE_KEYWORDS: [], AEO_QUERIES: [], FRAMEWORK: "air-quality", CLAUDE_KEY: "claude-cli", outDir: out, resumeCheckpoint: chk, ...extra });
+const cfgFor = (out, chk, extra = {}) => ({ ORGS, DATE_FROM: fp.dateFrom, DATE_TO: fp.dateTo, CLIENT_NAME: "t", SCOPE_KEYWORDS: [], AEO_QUERIES: [], FRAMEWORK: "air-quality", CLAUDE_KEY: "codex-cli", outDir: out, resumeCheckpoint: chk, ...extra });
 
 (async () => {
   const chk = CP.unpack(CP.pack(fp, state, {}));

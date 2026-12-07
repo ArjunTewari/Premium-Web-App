@@ -1,7 +1,7 @@
 "use strict";
 /**
  * claude-review.js — an independent reviewer for every report, run through the
- * Claude Code CLI (claude-cli.js), never the Anthropic API.
+ * Codex CLI (codex-cli.js), signed in with ChatGPT.
  *
  * It is given an evidence pack (the report's figures and post excerpts) and asked
  * to find figures that contradict each other, posts counted twice or not about the
@@ -9,14 +9,13 @@
  * runs with tools switched off, so it can only read the prompt.
  *
  * Independence: the review is a separate call with its own instructions and the
- * strongest model alias (AUDIT_CLAUDE_MODEL, default "sonnet"), not the model that
- * wrote the summary. The rule checks in audit.js do not depend on any model.
+ * a separate model turn from the classification. The rule checks in audit.js
+ * do not depend on any model.
  */
 
-const { askClaude } = require("./claude-cli");
+const { askChatGPT } = require("./codex-cli");
 
-const MODEL = process.env.AUDIT_CLAUDE_MODEL || "sonnet";
-const TIMEOUT_MS = Math.max(60000, parseInt(process.env.AUDIT_CLAUDE_TIMEOUT_MS || "420000", 10) || 420000);
+const TIMEOUT_MS = Math.max(60000, parseInt(process.env.AUDIT_CODEX_TIMEOUT_MS || "420000", 10) || 420000);
 const ATTEMPTS = 2;
 
 const SYSTEM = "You are a meticulous auditor. You work only from the evidence given in the user message and reply with only the JSON object requested.";
@@ -68,12 +67,12 @@ async function review(pack, { cb } = {}) {
   let lastErr;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     try {
-      const text = await askClaude(prompt, { model: MODEL, system: SYSTEM, timeoutMs: TIMEOUT_MS });
-      return { ...parseReview(text), model: `claude-cli:${MODEL}` };
+      const text = await askChatGPT(prompt, { system: SYSTEM, timeoutMs: TIMEOUT_MS });
+      return { ...parseReview(text), model: `codex-cli:${process.env.CODEX_MODEL || "default"}` };
     } catch (e) {
       lastErr = e;
       if (e.auth) break; // retrying cannot fix a login problem
-      cb?.(`  AUDIT · Claude review attempt ${attempt}/${ATTEMPTS} failed: ${e.message}`, "warn");
+      cb?.(`  AUDIT · Codex review attempt ${attempt}/${ATTEMPTS} failed: ${e.message}`, "warn");
     }
   }
   throw lastErr;

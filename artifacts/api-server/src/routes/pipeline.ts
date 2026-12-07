@@ -8,7 +8,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import { type ReportTrendSummary, runAllScopes, frameworkIds, listFrameworks, parseCheckpointName, unpackCheckpoint, checkpointMismatch, checkpointFingerprint, checkpointRecountable } from "../pipeline/index.js";
 import { generateAndDeliverReport, loadReportHtml, persistReportToGithub, OUT_DIR } from "../lib/generate-report.js";
 import { getCheckpoint, listCheckpoints, putInteractiveDataset, isConfigured as isGithubConfigured } from "../lib/report-storage.js";
-import { CLAUDE_VIA_CLI } from "../lib/preflight.js";
+import { CODEX_VIA_CLI } from "../lib/preflight.js";
 import { currentReportName, deriveReport, listReportOrgs, parseReportType, priceForType, reportPeriod, reportTypeOfName, reportTypeOfHtml, withReportTag, renderInteractive, INTERACTIVE_TOPICS, type InteractiveTopic } from "../lib/report-types.js";
 import { toClientView } from "../lib/client-view.js";
 import { sendReportFileEmail, sendInteractiveReportEmail } from "../lib/mailer.js";
@@ -101,7 +101,7 @@ router.post("/run", requireAuth, async (req: Request, res: Response) => {
     SCOPE_KEYWORDS: Array.isArray(body.scopeKeywords) ? body.scopeKeywords : [],
     AEO_QUERIES: Array.isArray(body.aeoQueries) && body.aeoQueries.length > 0 ? body.aeoQueries.filter(Boolean) : [],
     SERPER_KEY: body.serperKey || process.env.SERPER_KEY || "",
-    CLAUDE_KEY: CLAUDE_VIA_CLI, // Claude runs through the Claude CLI; no API key is used
+    CLAUDE_KEY: CODEX_VIA_CLI,
     OPENAI_KEY: body.openaiKey || process.env.OPENAI_KEY || "",
     PERPLEXITY_KEY: body.perplexityKey || process.env.PERPLEXITY_KEY || "",
     GEMINI_KEY: body.geminiKey || process.env.GEMINI_KEY || "",

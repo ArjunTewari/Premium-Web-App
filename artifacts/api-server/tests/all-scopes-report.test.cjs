@@ -8,11 +8,11 @@ const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "all-report-test-"));
 // Claude CLI stub: the audit reviewer passes; every other generator step degrades (it must not be needed for this layout).
 const claudeCalls = [];
 const claudeStub = {
-  askClaude: async (prompt) => { claudeCalls.push(String(prompt).slice(0, 80)); if (/independent auditor/i.test(prompt)) return '{"verdict":"pass","findings":[]}'; throw new Error("stubbed: no Claude in this test"); },
+  askChatGPT: async (prompt) => { claudeCalls.push(String(prompt).slice(0, 80)); if (/independent auditor/i.test(prompt)) return '{"verdict":"pass","findings":[]}'; throw new Error("stubbed: no Claude in this test"); },
   usage: { calls: 0, failures: 0 }, ClaudeCliError: Error, resolveCli: () => ({}), childEnv: () => ({}),
 };
 const origLoad = Module._load;
-Module._load = function (req, parent, ...a) { return /(^|[\\/])claude-cli(\.js)?$/.test(req) ? claudeStub : origLoad.call(this, req, parent, ...a); };
+Module._load = function (req, parent, ...a) { return /(^|[\\/])codex-cli(\.js)?$/.test(req) ? claudeStub : origLoad.call(this, req, parent, ...a); };
 
 const P = (f) => path.join(__dirname, "..", "src", "pipeline", f);
 const Pipe = require(P("pipeline.js"));
@@ -32,7 +32,7 @@ let nameErr = ""; try { N.reportName({ subject: "All", kind: "benchmark", dateFr
 eq("there is no benchmark or snapshot for All scopes", nameErr !== "", true);
 
 // ── the run, with the real generator ──
-const cfg = { ORGS: ["Alpha", "Beta"], DATE_FROM: "2026-11-23", DATE_TO: "2026-11-29", YOUTUBE_KEY: "", ORG_TW_HANDLES: { Alpha: "alpha_org", Beta: "beta_org" }, CLIENT_NAME: "Test", FRAMEWORK: "all", CLAUDE_KEY: "claude-cli", outDir };
+const cfg = { ORGS: ["Alpha", "Beta"], DATE_FROM: "2026-11-23", DATE_TO: "2026-11-29", YOUTUBE_KEY: "", ORG_TW_HANDLES: { Alpha: "alpha_org", Beta: "beta_org" }, CLIENT_NAME: "Test", FRAMEWORK: "all", CLAUDE_KEY: "codex-cli", outDir };
 const li = (url, text, date) => ({ url, text, date, likes: 3, comments: 1, shares: 0, author: "Alpha" });
 const social = () => [
   { org: "Alpha", liData: { rawPosts: [li("https://www.linkedin.com/posts/alpha_hiring-activity-7000000000000000001-ab", "We are hiring an analyst", "2026-11-24 09:00:00")], followers: 1000, rawMeta: { followers: 1000, source: "timeline" } }, twData: { rawTweets: [{ url: "https://x.com/alpha_org/status/1", text: "Heat wave warning for the week", date: "2026-11-25 10:00:00", author: "alpha_org", likes: 2, replies: 0, retweets: 0, views: 50 }], followers: 500, rawMeta: { followers: 500, source: "timeline" } }, igData: { rawPosts: [], followers: 0, rawMeta: { followers: 0, source: "timeline" } } },
@@ -80,7 +80,7 @@ const askClaude = async (prompt) => {
   eq("the page makes no claim about air quality in its own wording", [/Air Quality Media Intelligence/.test(html), /AQ-scoped/.test(html), /AQ Intelligence Platform/.test(html), /Triple Media Pulse/.test(html)], [false, false, false, false]);
   eq("the scorecard is Press + Social only (no LLM Visibility card)", [/LLM Visibility/i.test(html.replace(/<style[\s\S]*?<\/style>/gi, "")), /\/ 2/.test(html)], [false, true]);
   eq("a post is counted whatever its subject (a hiring post and a heat-wave tweet both appear)", [/We are hiring an analyst/.test(html), /Heat wave warning/.test(html)], [true, true]);
-  eq("the report's only Claude call is the independent review", claudeCalls.every((c) => /independent auditor/i.test(c) || !c), true);
+  eq("the report's only Codex call is the independent review", claudeCalls.every((c) => /independent auditor/i.test(c) || !c), true);
   eq("no trend summary is kept for All scopes (its trends come from the Interactive weeks)", (await Pipe.run({ ...cfg, SCOPE_KEYWORDS: [], AEO_QUERIES: [], resumeCheckpoint: AS.buildCheckpoint({ cfg, orgs: cfg.ORGS, from: cfg.DATE_FROM, to: cfg.DATE_TO, articles: [], social: social(), youtube: [], costTracker: deps.costTracker }) }, () => {})).trendSummary, undefined);
 
   // a template string that has changed is reported, never silently skipped

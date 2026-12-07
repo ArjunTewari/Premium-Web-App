@@ -22,7 +22,7 @@ const out = path.resolve(L.arg("out", path.join("work", "interactive")));
 const cacheFile = L.arg("cache");
 const gh = (args, input) => execFileSync("gh", args, { input, maxBuffer: 1 << 28, stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
 
-const CP = L.pipe("checkpoint.js"), S = L.pipe("post-scopes.js"), { askClaude, usage } = L.pipe("claude-cli.js");
+const CP = L.pipe("checkpoint.js"), S = L.pipe("post-scopes.js"), { askChatGPT: askClaude, usage } = L.pipe("codex-cli.js");
 
 (async () => {
   const chk = CP.unpack(fs.readFileSync(file));

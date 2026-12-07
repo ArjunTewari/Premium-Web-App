@@ -8,7 +8,7 @@
  *      what is its own — a feed also shows posts other accounts wrote);
  *   2. articles: every article of the period on the ten fixed outlets (press and TV) that names the organisation, found by
  *      the organisation's name (exa-collector.js fetchOrgArticles), not by a subject's keywords;
- *   3. each post and article gets ONE scope — Air quality, Climate, Sustainability or Other — from the Claude CLI
+ *   3. each post and article gets ONE scope - Air quality, Climate, Sustainability or Other - from Codex CLI
  *      (post-scopes.js); one that could not be labelled is never guessed, and the run then publishes nothing;
  *   4. the long report is built from the same data (Press + Social, the Client View layout; see all-scopes-html.js) and audited, and only
  *      then is the dataset published to the Interactive section (interactive/<name>.json + interactive/index.json).
@@ -59,7 +59,7 @@ async function run(cfg, cb = () => {}, deps = {}) {
   const SocialER = deps.SocialER || require("./social-er");
   const YouTubeER = deps.YouTubeER || require("./youtube-er");
   const fetchOrgArticles = deps.fetchOrgArticles || require("./exa-collector").fetchOrgArticles;
-  const askClaude = deps.askClaude || require("./claude-cli").askClaude;
+  const askClaude = deps.askClaude || require("./codex-cli").askChatGPT;
   const costTracker = deps.costTracker || require("./claude-client").costTracker;
   if (!deps.publish) throw new Error("No way to publish the dataset was given.");
   if (!orgs.length) throw new Error("Choose at least one organisation.");
@@ -103,7 +103,7 @@ async function run(cfg, cb = () => {}, deps = {}) {
   cb(`  ${articles.length} articles in the period`, articles.length ? "ok" : "warn");
 
   // 3 — scopes
-  cb(`\nSTEP 3/4 — Sorting ${posts.length} posts and ${articles.length} articles into scopes (Claude)`, "head");
+  cb(`\nSTEP 3/4 - Sorting ${posts.length} posts and ${articles.length} articles into scopes (Codex)`, "head");
   cancelled(cfg);
   await S.labelPosts(posts, { askClaude, log: (m) => cb(m) });
   cancelled(cfg);
@@ -111,7 +111,7 @@ async function run(cfg, cb = () => {}, deps = {}) {
 
   const name = interactiveName({ dateFrom: from, dateTo: to, orgs: orgs.length });
   const ds = S.buildDataset({ posts, articles, from, to, framework: "all", orgs: [...orgs], reportName: name });
-  if (ds.unlabelled) throw new Error(`${ds.unlabelled} posts or articles could not be given a scope (a Claude batch failed), so nothing was published. Run again.`);
+  if (ds.unlabelled) throw new Error(`${ds.unlabelled} posts or articles could not be given a scope (a Codex batch failed), so nothing was published. Run again.`);
 
   // 4 — the long report (same layout as a subject's Full report, Client View): built from the same data, so both agree.
   // It is audited by the report's own rules + independent review; if that fails nothing is published, not even the dataset.
