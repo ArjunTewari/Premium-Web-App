@@ -57,7 +57,7 @@ export default function Login() {
         <div style={{ textAlign: "center", marginBottom: "2rem" }}>
           <div style={{ fontSize: 36, marginBottom: 8 }}>🌿</div>
           <h1 style={{ color: "var(--text-main)", fontSize: 28, fontWeight: 700, margin: 0 }}>
-            Emerald AI
+            Starline Tech
           </h1>
           <p style={{ color: "var(--text-muted)", fontSize: 15, marginTop: 4 }}>
             AQ Intelligence Platform

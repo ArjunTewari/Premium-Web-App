@@ -12,14 +12,14 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 
 const LOADING_QUOTES = [
   { text: "Clean air is not a privilege — it is a right.", author: "UN Environment Programme" },
-  { text: "Every data point tells a story of the air we share.", author: "Emerald AI" },
-  { text: "Awareness precedes action. Intelligence precedes awareness.", author: "Emerald AI" },
+  { text: "Every data point tells a story of the air we share.", author: "Starline Tech" },
+  { text: "Awareness precedes action. Intelligence precedes awareness.", author: "Starline Tech" },
   { text: "The quality of our air reflects the quality of our decisions.", author: "WHO" },
-  { text: "Media intelligence reveals who is shaping the conversation.", author: "Emerald AI" },
+  { text: "Media intelligence reveals who is shaping the conversation.", author: "Starline Tech" },
   { text: "PM2.5 is invisible. Its impact is not.", author: "Health Effects Institute" },
-  { text: "Tracking who speaks about clean air is the first step to changing it.", author: "Emerald AI" },
-  { text: "The atmosphere has no political boundaries.", author: "Emerald AI" },
-  { text: "Good journalism begins with reliable data.", author: "Emerald AI" },
+  { text: "Tracking who speaks about clean air is the first step to changing it.", author: "Starline Tech" },
+  { text: "The atmosphere has no political boundaries.", author: "Starline Tech" },
+  { text: "Good journalism begins with reliable data.", author: "Starline Tech" },
   { text: "Information is the oxygen of the modern age.", author: "Ronald Reagan" },
   { text: "Science is the key to our future, and if you don't believe in science, then you're holding everyone back.", author: "Bill Nye" },
   { text: "What gets measured gets managed.", author: "Peter Drucker" },
@@ -1620,12 +1620,12 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
               borderRadius: "50%", background: `rgba(201,146,42,.2)`,
             }} />
           </div>
-          <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-.01em", color: C.goldLight }}>emerald</span>
+          <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-.01em", color: C.goldLight }}>Starline</span>
           <span style={{
             fontSize: 10, fontWeight: 700, letterSpacing: ".1em",
             background: "rgba(201,146,42,.18)", color: C.gold,
             padding: "2px 7px", borderRadius: 5,
-          }}>AI</span>
+          }}>Tech</span>
         </div>
 
         {/* Nav */}

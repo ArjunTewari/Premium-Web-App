@@ -1,6 +1,6 @@
 kind = "web"
 previewPath = "/"
-title = "Emerald AI — AQ Intelligence Platform"
+title = "Starline Tech — AQ Intelligence Platform"
 version = "1.0.0"
 id = "artifacts/emerald-web"
 router = "path"

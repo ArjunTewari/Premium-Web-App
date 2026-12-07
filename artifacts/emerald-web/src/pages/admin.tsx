@@ -141,7 +141,7 @@ export default function Admin() {
             <span style={{ fontSize: 28 }}>🌿</span>
             <div>
               <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>Admin Panel</h1>
-              <p style={{ margin: 0, fontSize: 18, color: "var(--text-muted)" }}>Emerald AI — AQ Intelligence Platform</p>
+              <p style={{ margin: 0, fontSize: 18, color: "var(--text-muted)" }}>Starline Tech — AQ Intelligence Platform</p>
             </div>
           </div>
           <div style={{ display: "flex", gap: 10 }}>
