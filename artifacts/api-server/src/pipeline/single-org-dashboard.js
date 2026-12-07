@@ -1345,7 +1345,7 @@ ${actionHtml}
   <ul class="tl">
     <li><b>Subject:</b> ${subjectLine}</li>
     <li><b>Field:</b> the ${P} other organisations in the source run &mdash; air-quality research institutes, think tanks, and clean-air and mobility organisations operating in India. This dashboard names one organisation; all others appear only as an aggregated field (average and range).</li>
-    <li><b>Window:</b> ${m.from} to ${m.to}. <b>Source:</b> Emerald AI &middot; ${esc(m.platform)} &middot; ${N}-organisation run, generated ${esc(m.generated || "")}.</li>
+    <li><b>Window:</b> ${m.from} to ${m.to}. <b>Source:</b> Starline Tech &middot; ${esc(m.platform)} &middot; ${N}-organisation run, generated ${esc(m.generated || "")}.</li>
     <li><b>Field values</b> are shown as the average (arithmetic mean) of the other organisations and the low&ndash;high range across all ${N}. Several measures &mdash; press, AI and social counts &mdash; contain many zeros and a few high values, so the average sits above where most individual organisations in the field actually are; the low&ndash;high range and each organisation's rank are shown alongside it for that reason.</li>
     <li><b>Wording:</b> figures and plain descriptors only. No evaluative or comparative adjectives; position in the field is carried by the bar and its colour.</li>
     ${evidenceBullet}
@@ -1356,7 +1356,7 @@ ${actionHtml}
 
 <footer class="rf">
   ${sample ? "SAMPLE &mdash; prepared" : "Prepared"} for ${D}<br>
-  Data: Emerald AI &middot; ${esc(m.platform)} &middot; ${N}-organisation run &middot; ${m.from} to ${m.to} &middot; ${S} figures from source run${sample ? ", layout and wording draft" : ""}
+  Data: Starline Tech &middot; ${esc(m.platform)} &middot; ${N}-organisation run &middot; ${m.from} to ${m.to} &middot; ${S} figures from source run${sample ? ", layout and wording draft" : ""}
 </footer>
 </main>
 </div>

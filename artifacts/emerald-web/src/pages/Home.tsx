@@ -137,7 +137,7 @@ export default function Home() {
   // Form state
   const [dateFrom, setDateFrom]     = useState('2026-03-08');
   const [dateTo, setDateTo]         = useState('2026-06-08');
-  const [clientName, setClientName] = useState('Chetan Bhattacharji');
+  const [clientName, setClientName] = useState('');
 
   // Scope keywords
   const [scopeKeywords, setScopeKeywords] = useState<string[]>([...DEFAULT_SCOPE]);
@@ -424,7 +424,7 @@ export default function Home() {
               <line x1="15" y1="17" x2="15" y2="8.5" stroke="#c9922a" strokeWidth="1" strokeLinecap="round"/>
               <circle cx="15" cy="18" r="1.8" fill="#c9922a" opacity=".65"/>
             </svg>
-            <span className="wm-text">Emerald AI</span>
+            <span className="wm-text">Starline Tech</span>
           </div>
           <h1>AQ <em>Intelligence</em><br/>Platform</h1>
           <p>Generate comparative air quality media intelligence reports with LLM visibility and social media analysis.</p>

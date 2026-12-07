@@ -3,15 +3,15 @@ import { logger } from "./logger.js";
 import type { ClientBilling } from "./auth.js";
 import type { ReportApiCost } from "../pipeline/index.js";
 
-// Admin recipient for the internal cost email (hardcoded per product owner).
-const ADMIN_EMAIL = "arjuntewari0505@gmail.com";
+// Keep the internal cost recipient in Railway variables, not in the public source.
+const ADMIN_EMAIL = process.env.REPORT_ADMIN_EMAIL || process.env.EMAIL_USER || "";
 
 const rupee = (n: number) =>
   "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = (s: string) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const FROM_NAME = "Emerald AI";
+const FROM_NAME = "Starline Tech";
 const fromAddress = () =>
   process.env.EMAIL_FROM || process.env.EMAIL_USER || "onboarding@resend.dev";
 
@@ -124,7 +124,7 @@ export async function sendClientReportEmail(to: string, ctx: ReportEmailContext)
   const orgList = orgs.join(", ");
 
   const text = [
-    `Emerald AI — your report is ready`,
+    `Starline Tech — your report is ready`,
     ``,
     `Organisations : ${orgList}`,
     `Report period : ${period}  (${billing.months} month${billing.months !== 1 ? "s" : ""})`,
@@ -138,7 +138,7 @@ export async function sendClientReportEmail(to: string, ctx: ReportEmailContext)
   const html = `
 <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1a2232">
   <div style="background:#0f1923;padding:18px 22px;border-radius:8px 8px 0 0">
-    <h2 style="margin:0;color:#c9922a;font-size:17px">Emerald AI — Report Ready</h2>
+    <h2 style="margin:0;color:#c9922a;font-size:17px">Starline Tech — Report Ready</h2>
   </div>
   <div style="border:1px solid #dde3ef;border-top:none;padding:22px;border-radius:0 0 8px 8px">
     <table style="width:100%;border-collapse:collapse;margin-bottom:18px;font-size:14px">
@@ -163,7 +163,7 @@ export async function sendClientReportEmail(to: string, ctx: ReportEmailContext)
 
   await send({
     to,
-    subject: `Emerald AI — report ready (${orgs.length} org${orgs.length !== 1 ? "s" : ""}, ${rupee(billing.costInr)})`,
+    subject: `Starline Tech — report ready (${orgs.length} org${orgs.length !== 1 ? "s" : ""}, ${rupee(billing.costInr)})`,
     text,
     html,
     attachments: ctx.attachment ? [ctx.attachment] : undefined,
@@ -202,7 +202,7 @@ export async function sendAdminReportEmail(
     .join("\n");
 
   const text = [
-    `Emerald AI — report generated`,
+    `Starline Tech — report generated`,
     ``,
     `Organisations : ${orgList}`,
     `Report period : ${period}  (${billing.months} month${billing.months !== 1 ? "s" : ""})`,
@@ -231,7 +231,7 @@ export async function sendAdminReportEmail(
   const html = `
 <div style="font-family:system-ui,sans-serif;max-width:600px;margin:0 auto;color:#1a2232">
   <div style="background:#0f1923;padding:18px 22px;border-radius:8px 8px 0 0">
-    <h2 style="margin:0;color:#7ecfb3;font-size:17px">Emerald AI — Report Generated</h2>
+    <h2 style="margin:0;color:#7ecfb3;font-size:17px">Starline Tech — Report Generated</h2>
   </div>
   <div style="border:1px solid #dde3ef;border-top:none;padding:22px;border-radius:0 0 8px 8px">
     <table style="width:100%;border-collapse:collapse;margin-bottom:18px;font-size:14px">
@@ -268,9 +268,10 @@ export async function sendAdminReportEmail(
   </div>
 </div>`;
 
+  if (!ADMIN_EMAIL) { logger.warn("Internal cost email recipient is not configured"); return; }
   await send({
     to: ADMIN_EMAIL,
-    subject: `Emerald AI — report generated · API ${rupee(apiTotalInr)} · client ${rupee(billing.costInr)}`,
+    subject: `Starline Tech — report generated · API ${rupee(apiTotalInr)} · client ${rupee(billing.costInr)}`,
     text,
     html,
     attachments: ctx.attachment ? [ctx.attachment] : undefined,
@@ -287,7 +288,7 @@ export async function sendPasswordResetEmail(
   const { username, newPassword } = ctx;
 
   const text = [
-    `Emerald AI — your password was reset`,
+    `Starline Tech — your password was reset`,
     ``,
     `Username     : ${username}`,
     `New password : ${newPassword}`,
@@ -298,7 +299,7 @@ export async function sendPasswordResetEmail(
   const html = `
 <div style="font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;color:#1a2232">
   <div style="background:#0f1923;padding:18px 22px;border-radius:8px 8px 0 0">
-    <h2 style="margin:0;color:#c9922a;font-size:17px">Emerald AI — Password Reset</h2>
+    <h2 style="margin:0;color:#c9922a;font-size:17px">Starline Tech — Password Reset</h2>
   </div>
   <div style="border:1px solid #dde3ef;border-top:none;padding:22px;border-radius:0 0 8px 8px">
     <p style="margin:0 0 14px;font-size:14px;color:#3a4a60">Your password was reset by an administrator. Sign in with the password below, then change it from your account menu as soon as you can.</p>
@@ -311,7 +312,7 @@ export async function sendPasswordResetEmail(
 
   await send({
     to,
-    subject: "Emerald AI — your password was reset",
+    subject: "Starline Tech — your password was reset",
     text,
     html,
   });
@@ -326,7 +327,7 @@ export async function sendReportFileEmail(
 ): Promise<boolean> {
   const label = opts.view === "client" ? "Client View" : "full (restricted) report";
   const text = [
-    "Emerald AI — report attached",
+    "Starline Tech — report attached",
     "",
     `File : ${opts.attachment.filename}`,
     `Type : ${label}`,
@@ -337,7 +338,7 @@ export async function sendReportFileEmail(
   const html = `
 <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1a2232">
   <div style="background:#0f1923;padding:18px 22px;border-radius:8px 8px 0 0">
-    <h2 style="margin:0;color:#c9922a;font-size:17px">Emerald AI — Report attached</h2>
+    <h2 style="margin:0;color:#c9922a;font-size:17px">Starline Tech — Report attached</h2>
   </div>
   <div style="border:1px solid #dde3ef;border-top:none;padding:22px;border-radius:0 0 8px 8px;font-size:14px">
     <p style="margin:0 0 10px">The <strong>${esc(label)}</strong> is attached: <code>${esc(opts.attachment.filename)}</code></p>
@@ -346,7 +347,7 @@ export async function sendReportFileEmail(
 </div>`;
   return send({
     to,
-    subject: `Emerald AI — ${opts.htmlName.replace(/\.html$/i, "")} (${label})`,
+    subject: `Starline Tech — ${opts.htmlName.replace(/\.html$/i, "")} (${label})`,
     text,
     html,
     attachments: [opts.attachment],
@@ -358,7 +359,7 @@ export async function sendInteractiveReportEmail(
   opts: { title: string; period: string; attachment: EmailAttachment; note?: string; sentBy?: string },
 ): Promise<boolean> {
   const text = [
-    "Emerald AI — report attached",
+    "Starline Tech — report attached",
     "",
     `Report : ${opts.title}`,
     `Period : ${opts.period}`,
@@ -370,7 +371,7 @@ export async function sendInteractiveReportEmail(
   const html = `
 <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1a2232">
   <div style="background:#0f1923;padding:18px 22px;border-radius:8px 8px 0 0">
-    <h2 style="margin:0;color:#c9922a;font-size:17px">Emerald AI — Report attached</h2>
+    <h2 style="margin:0;color:#c9922a;font-size:17px">Starline Tech — Report attached</h2>
   </div>
   <div style="border:1px solid #dde3ef;border-top:none;padding:22px;border-radius:0 0 8px 8px;font-size:14px">
     <p style="margin:0 0 6px"><strong>${esc(opts.title)}</strong></p>
@@ -379,5 +380,5 @@ export async function sendInteractiveReportEmail(
     <p style="margin:0;color:#5a6a80">The report is attached as <code>${esc(opts.attachment.filename)}</code>. Open it in any browser.</p>
   </div>
 </div>`;
-  return send({ to, subject: `Emerald AI — ${opts.title} (${opts.period})`, text, html, attachments: [opts.attachment] });
+  return send({ to, subject: `Starline Tech — ${opts.title} (${opts.period})`, text, html, attachments: [opts.attachment] });
 }
