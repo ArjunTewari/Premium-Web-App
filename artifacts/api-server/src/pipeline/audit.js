@@ -160,7 +160,7 @@ function buildEvidencePack({ ORGS, data, socialERResults = [], youtubeERResults 
         ...(noAeo ? {} : { aiVisibilityScore: d.aeo }),
         social: { presencePointsOf10: s.presenceScore, linkedin: platform(s.liData), x: platform(s.twData), instagram: platform(s.igData), youtube: y && { videos: y.videoCount ?? y.videos, subscribers: y.subscribers, avgEngagementRatePct: y.avgER } },
         shareOfVoice: noAeo
-          ? { press: d.pressShare, social: d.socialShare, overall: d.score, note: "overall = the average of the press share and the social share; the AI-assistant measurement is not used in this report" }
+          ? { press: d.pressShare, social: d.socialShare, overall: d.score, note: "press share = this organisation's article count divided by the cohort's total articles; overall = the average of the press share and the social share; the AI-assistant measurement is not used in this report" }
           : { press: d.pressShare, ai: d.llmShare, social: d.socialShare, overall: d.score },
       };
     }),
