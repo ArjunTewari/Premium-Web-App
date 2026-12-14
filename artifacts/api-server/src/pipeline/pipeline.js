@@ -1106,18 +1106,21 @@ ${batchText}`;
   // so they carry EQUAL weight regardless of raw scale (Press maxes at 100,
   // LLM at 45, Social at 10), then the three shares are averaged. The final
   // score is a true share of voice: it sums to ~100% across the tracked orgs.
-  const sumPress  = ORGS.reduce((s, o) => s + (data[o].sov || 0), 0) || 1;
+  // All scopes counts every article, so its press share must use those same
+  // counts. The legacy press score caps each org at 40 articles and can make
+  // the published shares disagree with the report's article totals.
+  const sumPress  = ORGS.reduce((s, o) => s + (fwNow().noAeo ? data[o].total || 0 : data[o].sov || 0), 0) || 1;
   const sumLLM    = ORGS.reduce((s, o) => s + (data[o].aeo || 0), 0) || 1;
   const sumSocial = ORGS.reduce((s, o) => s + (data[o].social || 0), 0) || 1;
   for (const org of ORGS) {
-    const pShare = ((data[org].sov || 0)    / sumPress)  * 100;
+    const pShare = ((fwNow().noAeo ? data[org].total || 0 : data[org].sov || 0) / sumPress) * 100;
     const lShare = ((data[org].aeo || 0)    / sumLLM)    * 100;
     const sShare = ((data[org].social || 0) / sumSocial) * 100;
     data[org].pressShare  = +pShare.toFixed(1);
     data[org].llmShare    = +lShare.toFixed(1);
     data[org].socialShare = +sShare.toFixed(1);
     // All scopes has no AI-assistant (LLM) measurement: its overall share of voice is the average of the press and social shares.
-    data[org].score = +((pShare + lShare + sShare) / (fwNow().noAeo ? 2 : 3)).toFixed(1);
+    data[org].score = +((fwNow().noAeo ? pShare + sShare : pShare + lShare + sShare) / (fwNow().noAeo ? 2 : 3)).toFixed(1);
     cb(
       `  ${org}: SoV ${data[org].score}% (P ${data[org].pressShare}% · L ${data[org].llmShare}% · S ${data[org].socialShare}%)`,
       "ok",
