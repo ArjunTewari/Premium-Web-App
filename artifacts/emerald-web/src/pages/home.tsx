@@ -212,6 +212,7 @@ interface TrendReport {
   orgs: string[];
   scores: Record<string, TrendScores>;
   file?: string;
+  trendSubject?: string;
 }
 
 
@@ -695,10 +696,29 @@ export default function Home() {
   const trendAll = trendSubjectActive === "All";
   // All scopes counts every post of the week; the AI-assistant measurement is not used there (LLM mentions are left out).
   const trendMetricsShown = TREND_METRICS.filter((m) => !(trendAll && m.key === "mentions"));
-  const trendNoteOf = (m: { key: string; note: string }) => (trendAll && m.key === "sov"
-    ? "Total share of voice across all scopes: the average of an organisation's news share and social share, as a % of all organisations. AI-assistant answers are not used here."
+  const trendNoteOf = (m: { key: string; note: string }) => (m.key === "sov"
+    ? "Share of voice is the average of an organisation's news share and social share, as a percentage of all organisations. AI-assistant answers are excluded."
     : m.note);
-  const trendOfSubject = trendReports.filter((r) => trendSubjectOfFile(r.file) === trendSubjectActive);
+  // Prefer the labelled Interactive data for an identical period. Keep earlier
+  // subject reports when there is no matching Interactive period.
+  const byPeriod = new Map<string, TrendReport>();
+  for (const r of trendReports) {
+    if ((r.trendSubject ?? trendSubjectOfFile(r.file)) !== trendSubjectActive) continue;
+    // Climate and sustainability use only their labelled All-Scope subsets.
+    if ((trendSubjectActive === "Climt" || trendSubjectActive === "Sust") && !r.trendSubject) continue;
+    const key = `${r.dateFrom}|${r.dateTo}`;
+    const prior = byPeriod.get(key);
+    if (!prior || (r.trendSubject && !prior.trendSubject) ||
+      (Boolean(r.trendSubject) === Boolean(prior.trendSubject) &&
+        (r.orgs.length > prior.orgs.length ||
+          (r.orgs.length === prior.orgs.length && r.generatedAt > prior.generatedAt)))) byPeriod.set(key, r);
+  }
+  const trendOfSubject = Array.from(byPeriod.values()).map((r) => ({
+    ...r,
+    scores: trendAll || r.trendSubject ? r.scores : Object.fromEntries(Object.entries(r.scores).map(([org, s]) => [
+      org, { ...s, sovScore: Math.round((s.pressShare + s.socialShare) / 2 * 10) / 10 },
+    ])),
+  }));
   const trendKinds = (["week", "month", "range"] as TrendKind[]).filter((k) => trendOfSubject.some((r) => trendKindOf(r.dateFrom, r.dateTo) === k));
   const trendKindActive: TrendKind = trendKind && trendKinds.includes(trendKind) ? trendKind : trendKinds[0] ?? "week";
   const trendShown = trendOfSubject.filter((r) => trendKindOf(r.dateFrom, r.dateTo) === trendKindActive);
@@ -2686,9 +2706,14 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
                   </div>
                 ))}
               </div>
+              {!trendAll && (
+                <div style={{ fontSize: 13.5, lineHeight: 1.45, color: C.muted, marginBottom: 20, padding: "8px 12px", border: `1px solid ${C.border}`, borderRadius: 8 }}>
+                  {trendSubjectActive === "AQ" ? "Air quality uses labelled All-Scope data where available, with older subject reports as a fallback." : "This chart uses only the matching subject in each All-Scope Interactive dataset."} Press and TV counts reflect stored real articles. All-Scope datasets do not include LLM measurements.
+                </div>
+              )}
               {trendAll && (
                 <div style={{ fontSize: 13.5, lineHeight: 1.45, color: C.muted, marginBottom: 20, padding: "8px 12px", border: `1px solid ${C.border}`, borderRadius: 8 }}>
-                  <strong style={{ color: C.textHi }}>All scopes</strong> counts every post of the week, whatever its subject (air quality, climate, sustainability or other), from the Interactive weeks. Press and TV counts are the real articles collected so far, which are air-quality articles; articles on every subject are not collected yet.
+                  <strong style={{ color: C.textHi }}>All scopes</strong> counts every post of the week, whatever its subject (air quality, climate, sustainability or other), from the Interactive weeks. Press and TV counts use real articles stored in each dataset; coverage depends on the period.
                 </div>
               )}
             </SlideUp>

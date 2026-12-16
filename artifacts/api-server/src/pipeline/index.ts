@@ -66,6 +66,8 @@ export interface ReportTrendSummary {
   scores: Record<string, ReportTrendScores>;
   /** The stored trend-data file this came from (set by GET /trends). */
   file?: string;
+  /** Subject subset of an Interactive All-Scope dataset, when present. */
+  trendSubject?: string;
 }
 export interface RunResult {
   htmlName: string;

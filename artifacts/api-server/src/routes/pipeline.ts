@@ -23,7 +23,7 @@ import {
 import { isSampleReport } from "../lib/seed-sample-reports.js";
 // @ts-ignore — CommonJS module
 import _interactiveTrend from "../pipeline/interactive-trend.js";
-const { trendSummaryOfDataset } = _interactiveTrend as { trendSummaryOfDataset: (ds: unknown, file?: string) => unknown };
+const { trendSummaryOfDataset } = _interactiveTrend as { trendSummaryOfDataset: (ds: unknown, file?: string, scope?: string, trendSubject?: string) => unknown };
 import { logger } from "../lib/logger.js";
 import { publishInteractiveWithMonthly } from "../lib/monthly-interactive.js";
 
@@ -560,17 +560,28 @@ router.get("/trends", requireAuth, async (_req: Request, res: Response) => {
           }
         }),
     );
-    // All scopes: one point per Interactive dataset (every post of a week, any subject), made the same shape as a report's trend file
-    const allScope = await Promise.all(
+    // Each Interactive dataset supplies the total and the matching subject subsets.
+    // The scope labels were stored when the report was generated. No collection is triggered here.
+    const interactive = await Promise.all(
       ((await getInteractiveIndex()) as { name?: string }[]).map(async (e) => {
-        if (!e.name) return null;
+        if (!e.name || !/^All-Scope-/i.test(e.name)) return [];
         try {
           const body = await getInteractiveDataset(e.name);
-          return body ? ({ ...trendSummaryOfDataset(JSON.parse(body), e.name) } as ReportTrendSummary) : null;
-        } catch { return null; }
+          if (!body) return [];
+          const dataset = JSON.parse(body);
+          const subjects = [
+            { scope: "air-quality", subject: "AQ" },
+            { scope: "climate", subject: "Climt" },
+            { scope: "sustainability", subject: "Sust" },
+          ];
+          return [
+            trendSummaryOfDataset(dataset, e.name),
+            ...subjects.map(({ scope, subject }) => trendSummaryOfDataset(dataset, e.name, scope, subject)),
+          ] as ReportTrendSummary[];
+        } catch { return []; }
       }),
     );
-    const reports = [...parsed, ...allScope]
+    const reports = [...parsed, ...interactive.flat()]
       .filter((r): r is ReportTrendSummary => r != null)
       .sort((a, b) => a.dateFrom.localeCompare(b.dateFrom));
 
