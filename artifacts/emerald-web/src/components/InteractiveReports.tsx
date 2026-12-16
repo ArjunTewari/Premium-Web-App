@@ -33,6 +33,7 @@ const DEFAULT_SORT: SortState = { key: "total", dir: -1 };
 type PeriodFilter = "all" | "weekly" | "monthly" | "other";
 type ListSort = "newest" | "oldest";
 const monthKey = (s: string) => {
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s.slice(0, 7);
   const d = new Date(`${s.length === 16 ? `${s}:00` : s}Z`);
   return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
@@ -112,10 +113,10 @@ export default function InteractiveReports() {
 
   if (open) return <Explorer entry={open} onBack={() => setOpen(null)} />;
 
-  const months = [...new Set((list ?? []).map((r) => monthKey(r.mtime)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+  const months = [...new Set((list ?? []).map((r) => monthKey(r.dateTo)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
   const visibleList = (list ?? []).filter((r) => {
     const kind = periodTypeOf(r);
-    return (periodFilter === "all" || kind === periodFilter) && (generatedMonth === "all" || monthKey(r.mtime) === generatedMonth);
+    return (periodFilter === "all" || kind === periodFilter) && (generatedMonth === "all" || monthKey(r.dateTo) === generatedMonth);
   }).sort((a, b) => {
     const direction = listSort === "newest" ? -1 : 1;
     const time = (s: string) => new Date(`${s.length === 16 ? `${s}:00` : s}Z`).getTime() || 0;
@@ -141,7 +142,7 @@ export default function InteractiveReports() {
               <button key={key} onClick={() => setPeriodFilter(key)} style={{ ...listChip, background: periodFilter === key ? "var(--elevate-2)" : "transparent", color: periodFilter === key ? "var(--text-main)" : dim, borderColor: periodFilter === key ? "var(--text-main)" : "var(--border-col)" }}>{label}</button>
             ))}
           </div>
-          <select aria-label="Filter by generated month" value={generatedMonth} onChange={(e) => setGeneratedMonth(e.target.value)} style={{ ...listChip, color: "var(--text-main)" }}>
+          <select aria-label="Filter by report month" value={generatedMonth} onChange={(e) => setGeneratedMonth(e.target.value)} style={{ ...listChip, color: "var(--text-main)" }}>
             <option value="all">All months</option>
             {months.map((m) => <option key={m} value={m}>{monthText(m)}</option>)}
           </select>
