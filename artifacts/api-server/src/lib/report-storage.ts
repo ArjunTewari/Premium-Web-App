@@ -305,6 +305,19 @@ export async function getCheckpoint(name: string): Promise<Buffer | null> {
   return Buffer.from(await res.arrayBuffer());
 }
 
+// All-Scope collections are saved before classification and reused on retry.
+export async function readAllScopeCollection(name: string): Promise<Buffer | null> {
+  if (!/^ALLSCOPE-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}-[a-f0-9]{24}\.json\.gz$/.test(name))
+    throw new Error("Invalid All-Scope collection name");
+  if (!isConfigured()) throw new Error("All-Scope checkpoint storage is not configured");
+  const res = await githubRequest(`/contents/raw/${encodeURIComponent(name)}?ref=${branch()}`, {
+    headers: { Accept: "application/vnd.github.raw+json" },
+  });
+  if (res?.status === 404) return null;
+  if (!res?.ok) throw new Error("Could not check for a saved All-Scope collection. No new fetch was started.");
+  return Buffer.from(await res.arrayBuffer());
+}
+
 export async function listCheckpoints(): Promise<string[]> {
   if (!isConfigured()) return [];
   const res = await githubRequest(`/contents/raw?ref=${branch()}`);
