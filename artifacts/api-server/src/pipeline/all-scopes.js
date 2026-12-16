@@ -70,37 +70,60 @@ async function run(cfg, cb = () => {}, deps = {}) {
   require("./frameworks").setActiveFramework("all");
   cancelled(cfg);
 
-  // 1 — posts
-  cb(`\nSTEP 1/4 — Social posts (own accounts): ${orgs.length} organisations · ${from} → ${to}`, "head");
-  const social = await SocialER.run(cfg, orgs, cb);
-  cancelled(cfg);
-  const youtube = cfg.YOUTUBE_KEY ? await YouTubeER.run(cfg, orgs, cb) : [];
-  if (!cfg.YOUTUBE_KEY) cb("  YouTube key not set — YouTube videos are not included", "warn");
-  cancelled(cfg);
-  // a platform whose collection failed or was cut short is said so in the log: its posts may be incomplete
-  for (const r of social || []) {
-    for (const [label, d] of [["LinkedIn", r.liData], ["X", r.twData], ["Instagram", r.igData]]) {
-      if (d && d.failed) cb(`  ${r.org} · ${label}: collection failed (${d.failReason || "no reason given"}) — its posts may be missing`, "warn");
-      else if (d && d.rawMeta && d.rawMeta.truncated) cb(`  ${r.org} · ${label}: cut short — older posts of the period may be missing`, "warn");
-    }
-  }
-  for (const y of youtube || []) if (y.failed) cb(`  ${y.org} · YouTube: collection failed — its videos may be missing`, "warn");
-  const posts = S.collectPosts(social, from, to, youtube, cfg);
-  cb(`  ${posts.length} own posts in the period`, posts.length ? "ok" : "warn");
-
-  // 2 — articles, found by the organisation's name
-  cb(`\nSTEP 2/4 — Articles naming each organisation (10 outlets, any subject)`, "head");
-  const articles = [];
-  for (const org of orgs) {
+  // Save collected records before classification. A retry for the same
+  // organisation set and dates can resume without calling paid collectors.
+  const hash = require("node:crypto").createHash("sha256")
+    .update(JSON.stringify([from, to, [...orgs].sort()])).digest("hex").slice(0, 24);
+  const collectionName = `ALLSCOPE-${from}_${to}-${hash}.json.gz`;
+  if (!deps.loadCollected || !deps.saveCollected) throw new Error("Durable All-Scope checkpoint storage is required.");
+  const saved = await deps.loadCollected(collectionName);
+  let social, youtube, posts, articles;
+  if (saved) {
+    const raw = JSON.parse(require("node:zlib").gunzipSync(saved).toString("utf8"));
+    if (raw.version !== 1 || raw.key !== collectionName || !Array.isArray(raw.posts) || !Array.isArray(raw.articles))
+      throw new Error("The saved All-Scope collection is invalid. No new fetch was started.");
+    ({ social, youtube, posts, articles } = raw);
+    cb(`CHECKPOINT · Resuming ${collectionName}; no collection API calls`, "ok");
+  } else {
+    // 1 — posts
+    cb(`\nSTEP 1/4 — Social posts (own accounts): ${orgs.length} organisations · ${from} → ${to}`, "head");
+    social = await SocialER.run(cfg, orgs, cb);
     cancelled(cfg);
-    try {
-      for (const a of await fetchOrgArticles(cfg, org, cb)) articles.push({ org, kind: S.kindOfOutlet(a.source), outlet: a.source, date: a.date, title: a.title, url: a.url, text: a.text, source: a.source, scope: null, sample: false });
-    } catch (e) {
-      // an organisation whose search failed is reported, never silently counted as "no articles"
-      throw new Error(`Article search failed for ${org}: ${e.message}`);
+    youtube = cfg.YOUTUBE_KEY ? await YouTubeER.run(cfg, orgs, cb) : [];
+    if (!cfg.YOUTUBE_KEY) cb("  YouTube key not set — YouTube videos are not included", "warn");
+    cancelled(cfg);
+    // a platform whose collection failed or was cut short is said so in the log: its posts may be incomplete
+    for (const r of social || []) {
+      for (const [label, d] of [["LinkedIn", r.liData], ["X", r.twData], ["Instagram", r.igData]]) {
+        if (d && d.failed) cb(`  ${r.org} · ${label}: collection failed (${d.failReason || "no reason given"}) — its posts may be missing`, "warn");
+        else if (d && d.rawMeta && d.rawMeta.truncated) cb(`  ${r.org} · ${label}: cut short — older posts of the period may be missing`, "warn");
+      }
     }
+    for (const y of youtube || []) if (y.failed) cb(`  ${y.org} · YouTube: collection failed — its videos may be missing`, "warn");
+    posts = S.collectPosts(social, from, to, youtube, cfg);
+    cb(`  ${posts.length} own posts in the period`, posts.length ? "ok" : "warn");
+
+    // 2 — articles, found by the organisation's name
+    cb(`\nSTEP 2/4 — Articles naming each organisation (10 outlets, any subject)`, "head");
+    articles = [];
+    for (const org of orgs) {
+      cancelled(cfg);
+      try {
+        for (const a of await fetchOrgArticles(cfg, org, cb)) articles.push({ org, kind: S.kindOfOutlet(a.source), outlet: a.source, date: a.date, title: a.title, url: a.url, text: a.text, source: a.source, scope: null, sample: false });
+      } catch (e) {
+        // an organisation whose search failed is reported, never silently counted as "no articles"
+        throw new Error(`Article search failed for ${org}: ${e.message}`);
+      }
+    }
+    cb(`  ${articles.length} articles in the period`, articles.length ? "ok" : "warn");
+
+
+    const raw = { version: 1, key: collectionName, social, youtube, posts, articles };
+    const compressed = require("node:zlib").gzipSync(Buffer.from(JSON.stringify(raw)));
+    if (!(await deps.saveCollected(collectionName, compressed)))
+      throw new Error("Collection checkpoint could not be saved. Classification was stopped.");
+    cb(`CHECKPOINT · Saved ${collectionName} before classification`, "ok");
   }
-  cb(`  ${articles.length} articles in the period`, articles.length ? "ok" : "warn");
 
   // 3 — scopes
   cb(`\nSTEP 3/4 - Sorting ${posts.length} posts and ${articles.length} articles into scopes (Codex)`, "head");
