@@ -4,7 +4,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 // The Interactive tab: the same list as Reports, with an "Interact" button on each row. A row opens the period's social posts,
 // each in ONE scope (air quality / climate / sustainability / other), as an explorable view: every number is a control.
 
-interface IndexEntry { name: string; size: number; mtime: string; dateFrom: string; dateTo: string; orgs: number; posts: number; counts?: Record<string, number> }
+interface IndexEntry { name: string; size: number; mtime: string; dateFrom: string; dateTo: string; orgs: number; posts: number; counts?: Record<string, number>; periodType?: "weekly" | "monthly" }
 type Platform = "li" | "x" | "ig" | "yt";
 interface Post { o: string; p: Platform; s: string | null; d: string; t: string; u: string; l: number; c: number; h: number; v: number }
 interface Article { o: string; k: "press" | "tv"; x: string; s: string; d: string; t: string; u: string; z?: number }
@@ -30,9 +30,29 @@ type SortKey = "total" | "all" | "name" | string;
 interface SortState { key: SortKey; dir: 1 | -1 }
 const DEFAULT_SORT: SortState = { key: "total", dir: -1 };
 
+type PeriodFilter = "all" | "weekly" | "monthly" | "other";
+type ListSort = "newest" | "oldest";
+const monthKey = (s: string) => {
+  const d = new Date(`${s.length === 16 ? `${s}:00` : s}Z`);
+  return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+const monthText = (key: string) => {
+  const [y, m] = key.split("-").map(Number);
+  return `${new Date(y, m - 1, 1).toLocaleString(undefined, { month: "short" })} ${y}`;
+};
+function periodTypeOf(entry: IndexEntry): Exclude<PeriodFilter, "all"> | "other" {
+  if (entry.periodType) return entry.periodType;
+  if (/monthly|4-week/i.test(entry.name)) return "monthly";
+  const from = new Date(`${entry.dateFrom}T00:00:00Z`), to = new Date(`${entry.dateTo}T00:00:00Z`);
+  const days = Math.round((to.getTime() - from.getTime()) / 86400000) + 1;
+  if (days === 28) return "monthly";
+  if (days === 7) return "weekly";
+  return "other";
+}
 const dim = "var(--text-sub)";
 const card: React.CSSProperties = { background: "var(--elevate-1)", border: "1px solid var(--border-col)", borderRadius: 14 };
 const mono: React.CSSProperties = { fontFamily: "'DM Mono', monospace" };
+const listChip: React.CSSProperties = { padding: "7px 12px", borderRadius: 8, border: "1px solid var(--border-col)", background: "transparent", color: dim, fontSize: 13, cursor: "pointer", fontFamily: "'Space Grotesk', sans-serif" };
 const chip = (on: boolean): React.CSSProperties => ({
   padding: "5px 12px", borderRadius: 8, cursor: "pointer", fontSize: 13.5, fontWeight: 600, fontFamily: "'Space Grotesk', sans-serif",
   background: on ? "var(--elevate-2)" : "transparent", color: on ? "var(--text-main)" : dim, border: `1px solid ${on ? "var(--text-main)" : "var(--border-col)"}`,
@@ -77,6 +97,9 @@ export default function InteractiveReports() {
   const [list, setList] = useState<IndexEntry[] | null>(null);
   const [listError, setListError] = useState("");
   const [open, setOpen] = useState<IndexEntry | null>(null);
+  const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all");
+  const [generatedMonth, setGeneratedMonth] = useState("all");
+  const [listSort, setListSort] = useState<ListSort>("newest");
 
   useEffect(() => {
     let live = true;
@@ -88,6 +111,16 @@ export default function InteractiveReports() {
   }, []);
 
   if (open) return <Explorer entry={open} onBack={() => setOpen(null)} />;
+
+  const months = [...new Set((list ?? []).map((r) => monthKey(r.mtime)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+  const visibleList = (list ?? []).filter((r) => {
+    const kind = periodTypeOf(r);
+    return (periodFilter === "all" || kind === periodFilter) && (generatedMonth === "all" || monthKey(r.mtime) === generatedMonth);
+  }).sort((a, b) => {
+    const direction = listSort === "newest" ? -1 : 1;
+    const time = (s: string) => new Date(`${s.length === 16 ? `${s}:00` : s}Z`).getTime() || 0;
+    return direction * (time(a.mtime) - time(b.mtime)) || a.name.localeCompare(b.name);
+  });
 
   return (
     <div style={{ paddingTop: 40 }}>
@@ -101,8 +134,26 @@ export default function InteractiveReports() {
       ) : list.length === 0 ? (
         <div style={{ ...card, textAlign: "center", padding: "50px 20px", color: dim, fontSize: 17 }}>{listError || "No interactive reports yet."}</div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {list.map((f) => (
+        <>
+        <div style={{ ...card, padding: 14, marginBottom: 12, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {([["all", "All"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["other", "Other range"]] as const).map(([key, label]) => (
+              <button key={key} onClick={() => setPeriodFilter(key)} style={{ ...listChip, background: periodFilter === key ? "var(--elevate-2)" : "transparent", color: periodFilter === key ? "var(--text-main)" : dim, borderColor: periodFilter === key ? "var(--text-main)" : "var(--border-col)" }}>{label}</button>
+            ))}
+          </div>
+          <select aria-label="Filter by generated month" value={generatedMonth} onChange={(e) => setGeneratedMonth(e.target.value)} style={{ ...listChip, color: "var(--text-main)" }}>
+            <option value="all">All months</option>
+            {months.map((m) => <option key={m} value={m}>{monthText(m)}</option>)}
+          </select>
+          <select aria-label="Sort interactive reports" value={listSort} onChange={(e) => setListSort(e.target.value as ListSort)} style={{ ...listChip, color: "var(--text-main)" }}>
+            <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+          </select>
+          <span style={{ marginLeft: "auto", color: dim, fontSize: 12, ...mono }}>Showing {visibleList.length} of {list.length}</span>
+        </div>
+        {visibleList.length === 0 ? (
+          <div style={{ ...card, textAlign: "center", padding: "32px 20px", color: dim, fontSize: 15 }}>No interactive reports match these filters.</div>
+        ) : <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {visibleList.map((f) => (
             <div key={f.name} style={{ ...card, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", fontSize: 15, gap: 16, flexWrap: "wrap" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}>
                 <span style={{ fontSize: 28, flexShrink: 0 }}>📄</span>
@@ -117,7 +168,8 @@ export default function InteractiveReports() {
               >⚡ Interact</button>
             </div>
           ))}
-        </div>
+        </div>}
+        </>
       )}
     </div>
   );

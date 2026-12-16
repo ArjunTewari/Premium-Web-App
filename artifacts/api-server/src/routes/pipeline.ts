@@ -25,6 +25,7 @@ import { isSampleReport } from "../lib/seed-sample-reports.js";
 import _interactiveTrend from "../pipeline/interactive-trend.js";
 const { trendSummaryOfDataset } = _interactiveTrend as { trendSummaryOfDataset: (ds: unknown, file?: string) => unknown };
 import { logger } from "../lib/logger.js";
+import { publishInteractiveWithMonthly } from "../lib/monthly-interactive.js";
 
 // Fallback report period when the client doesn't send one — a rolling month
 // ending today, computed fresh on every request instead of a fixed date. The
@@ -279,7 +280,7 @@ router.post("/run", requireAuth, async (req: Request, res: Response) => {
       // The long report goes through the same checks as any report (rules + independent review), is stored in the Reports tab and
       // delivered like any report; the Interactive dataset is published only after it passed.
       const r = await runAllScopes(cfg, cb, {
-        publish: putInteractiveDataset,
+        publish: publishInteractiveWithMonthly,
         report: (resumeCheckpoint) =>
           generateAndDeliverReport({
             cfg: { ...cfg, SCOPE_KEYWORDS: [], AEO_QUERIES: [], resumeCheckpoint } as typeof cfg,

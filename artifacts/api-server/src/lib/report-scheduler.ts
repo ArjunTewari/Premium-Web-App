@@ -5,7 +5,8 @@ import { logger } from "./logger.js";
 import { generateAndDeliverReport } from "./generate-report.js";
 import { CODEX_VIA_CLI, preflight } from "./preflight.js";
 import { runAllScopes, type RunConfig } from "../pipeline/index.js";
-import { putInteractiveDataset, isConfigured as isGithubConfigured } from "./report-storage.js";
+import { isConfigured as isGithubConfigured } from "./report-storage.js";
+import { publishInteractiveWithMonthly } from "./monthly-interactive.js";
 
 // Fires each active schedule at most once per (IST) Monday, generating the
 // report for the week that just ended: last Monday 00:00 -> yesterday
@@ -111,7 +112,7 @@ async function fireSchedule(schedule: ReportSchedule, mondayDateKey: string): Pr
     for (const warning of checks.warnings) cb(`PRE-RUN CHECK: ${warning}`, "warn");
     if (checks.fatal.length) throw new Error(`Pre-run check failed: ${checks.fatal.join(" | ")}`);
     const result = await runAllScopes(cfg, cb, {
-      publish: putInteractiveDataset,
+      publish: publishInteractiveWithMonthly,
       report: (resumeCheckpoint) => generateAndDeliverReport({
         cfg: { ...cfg, FRAMEWORK: "all", SCOPE_KEYWORDS: [], AEO_QUERIES: [], resumeCheckpoint },
         cb,
