@@ -690,7 +690,8 @@ export default function Home() {
   // ── Trends tab — derived chart data ───────────────────────────────────────
   // The same four subjects as the report formats, always on show: Air quality, Climate, Sustainability and All scopes.
   const trendSubjects = Object.keys(TREND_SUBJECT_LABELS);
-  const trendSubjectActive = trendSubject && trendSubjects.includes(trendSubject) ? trendSubject : "AQ";
+  // The current scheduled feed is All-Scope; show its latest weekly series by default.
+  const trendSubjectActive = trendSubject && trendSubjects.includes(trendSubject) ? trendSubject : "All";
   const trendAll = trendSubjectActive === "All";
   // All scopes counts every post of the week; the AI-assistant measurement is not used there (LLM mentions are left out).
   const trendMetricsShown = TREND_METRICS.filter((m) => !(trendAll && m.key === "mentions"));
@@ -787,7 +788,19 @@ export default function Home() {
     }
   }, []);
 
-  useEffect(() => { if (activeTab === "trends") loadTrends(); }, [activeTab, loadTrends]);
+  useEffect(() => {
+    if (activeTab !== "trends") return;
+    void loadTrends();
+    const refresh = () => { if (document.visibilityState === "visible") void loadTrends(); };
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [activeTab, loadTrends]);
 
   const loadSchedules = useCallback(async () => {
     setSchedulesLoading(true);
