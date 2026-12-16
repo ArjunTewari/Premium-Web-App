@@ -1,3 +1,4 @@
+import { readAllScopeCollection, uploadCheckpoint } from "../lib/report-storage.js";
 /**
  * Pipeline loader — imports CJS pipeline modules via esbuild CJS/ESM interop.
  * These are plain CommonJS modules ported from the Vercel/Node app.
@@ -114,7 +115,12 @@ export const runAllScopes: (
     /** makes, audits and stores the long report from the saved-data form the generator resumes from; throws when it fails */
     report?: (resumeCheckpoint: unknown) => Promise<{ htmlName: string }>;
   },
-) => Promise<AllScopesResult> = asMod.run ?? asMod.default?.run;
+) => Promise<AllScopesResult> = (cfg, cb, deps) =>
+  (asMod.run ?? asMod.default?.run)(cfg, cb, {
+    ...deps,
+    loadCollected: readAllScopeCollection,
+    saveCollected: uploadCheckpoint,
+  });
 
 // @ts-ignore — CommonJS module, same interop as above
 import _checkpoint from "./checkpoint.js";
