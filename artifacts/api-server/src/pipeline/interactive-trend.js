@@ -36,4 +36,27 @@ function trendSummaryOfDataset(ds, file, scope, trendSubject) {
   return { dateFrom: ds.dateFrom, dateTo: ds.dateTo, generatedAt: ds.generatedAt || "", orgs, scores, file, ...(trendSubject ? { trendSubject } : {}) };
 }
 
-module.exports = { trendSummaryOfDataset };
+// Recover complete Monday–Sunday weeks from saved multiweek datasets.
+// Dates on stored posts and articles use ISO calendar dates, sometimes followed by a time.
+function weeklySlicesOfDataset(ds) {
+  const day = 86400000;
+  const parse = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "") ? Date.parse(s + "T00:00:00Z") : NaN;
+  const from = parse(ds.dateFrom), to = parse(ds.dateTo);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to - from < 7 * day) return [];
+  const monday = from + ((8 - new Date(from).getUTCDay()) % 7) * day;
+  const iso = (n) => new Date(n).toISOString().slice(0, 10);
+  const slices = [];
+  for (let start = monday; start + 6 * day <= to; start += 7 * day) {
+    const dateFrom = iso(start), dateTo = iso(start + 6 * day);
+    const inWeek = (item) => {
+      const date = String(item.d || "").slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= dateFrom && date <= dateTo;
+    };
+    const posts = (ds.posts || []).filter(inWeek);
+    const articles = (ds.articles || []).filter(inWeek);
+    if (posts.length || articles.some((a) => !a.z)) slices.push({ ...ds, dateFrom, dateTo, posts, articles });
+  }
+  return slices;
+}
+
+module.exports = { trendSummaryOfDataset, weeklySlicesOfDataset };

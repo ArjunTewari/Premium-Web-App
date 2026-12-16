@@ -23,7 +23,10 @@ import {
 import { isSampleReport } from "../lib/seed-sample-reports.js";
 // @ts-ignore — CommonJS module
 import _interactiveTrend from "../pipeline/interactive-trend.js";
-const { trendSummaryOfDataset } = _interactiveTrend as { trendSummaryOfDataset: (ds: unknown, file?: string, scope?: string, trendSubject?: string) => unknown };
+const { trendSummaryOfDataset, weeklySlicesOfDataset } = _interactiveTrend as {
+  trendSummaryOfDataset: (ds: unknown, file?: string, scope?: string, trendSubject?: string) => unknown;
+  weeklySlicesOfDataset: (ds: unknown) => unknown[];
+};
 import { logger } from "../lib/logger.js";
 import { publishInteractiveWithMonthly } from "../lib/monthly-interactive.js";
 
@@ -560,28 +563,37 @@ router.get("/trends", requireAuth, async (_req: Request, res: Response) => {
           }
         }),
     );
-    // Each Interactive dataset supplies the total and the matching subject subsets.
-    // The scope labels were stored when the report was generated. No collection is triggered here.
-    const interactive = await Promise.all(
+    // Read the stored datasets once. Prefer a published weekly dataset when one
+    // exists; otherwise recover complete weeks from dated multiweek records.
+    type InteractiveDataset = { dateFrom: string; dateTo: string };
+    const datasets = (await Promise.all(
       ((await getInteractiveIndex()) as { name?: string }[]).map(async (e) => {
-        if (!e.name || !/^All-Scope-/i.test(e.name)) return [];
+        if (!e.name || !/^All-Scope-/i.test(e.name)) return null;
         try {
           const body = await getInteractiveDataset(e.name);
-          if (!body) return [];
-          const dataset = JSON.parse(body);
-          const subjects = [
-            { scope: "air-quality", subject: "AQ" },
-            { scope: "climate", subject: "Climt" },
-            { scope: "sustainability", subject: "Sust" },
-          ];
-          return [
-            trendSummaryOfDataset(dataset, e.name),
-            ...subjects.map(({ scope, subject }) => trendSummaryOfDataset(dataset, e.name, scope, subject)),
-          ] as ReportTrendSummary[];
-        } catch { return []; }
+          if (!body) return null;
+          return { name: e.name, dataset: JSON.parse(body) as InteractiveDataset };
+        } catch { return null; }
       }),
-    );
-    const reports = [...parsed, ...interactive.flat()]
+    )).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+    const periodKey = (d: InteractiveDataset) => `${d.dateFrom}|${d.dateTo}`;
+    const publishedPeriods = new Set(datasets.map(({ dataset }) => periodKey(dataset)));
+    const subjects = [
+      { scope: "air-quality", subject: "AQ" },
+      { scope: "climate", subject: "Climt" },
+      { scope: "sustainability", subject: "Sust" },
+    ];
+    const summarize = (dataset: unknown, name: string) => [
+      trendSummaryOfDataset(dataset, name),
+      ...subjects.map(({ scope, subject }) => trendSummaryOfDataset(dataset, name, scope, subject)),
+    ] as ReportTrendSummary[];
+    const interactive = datasets.flatMap(({ name, dataset }) => [
+      ...summarize(dataset, name),
+      ...weeklySlicesOfDataset(dataset)
+        .filter((week) => !publishedPeriods.has(periodKey(week as InteractiveDataset)))
+        .flatMap((week) => summarize(week, name)),
+    ]);
+    const reports = [...parsed, ...interactive]
       .filter((r): r is ReportTrendSummary => r != null)
       .sort((a, b) => a.dateFrom.localeCompare(b.dateFrom));
 
