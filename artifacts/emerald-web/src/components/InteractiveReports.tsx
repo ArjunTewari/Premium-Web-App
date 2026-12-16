@@ -9,7 +9,7 @@ type Platform = "li" | "x" | "ig" | "yt";
 interface Post { o: string; p: Platform; s: string | null; d: string; t: string; u: string; l: number; c: number; h: number; v: number }
 interface Article { o: string; k: "press" | "tv"; x: string; s: string; d: string; t: string; u: string; z?: number }
 interface ScopeInfo { id: string; label: string; rule: string; keywords: string[] }
-interface Dataset { report: string | null; dateFrom: string; dateTo: string; scopes: { id: string; label: string }[]; scopeInfo?: ScopeInfo[]; articles?: Article[]; articlesSample?: boolean; orgs: string[]; unlabelled: number; posts: Post[] }
+interface Dataset { coverage?: { missingWeeks?: string[]; organisationCounts?: string[] }; report: string | null; dateFrom: string; dateTo: string; scopes: { id: string; label: string }[]; scopeInfo?: ScopeInfo[]; articles?: Article[]; articlesSample?: boolean; orgs: string[]; unlabelled: number; posts: Post[] }
 
 const PLATFORMS: { id: Platform; label: string }[] = [{ id: "li", label: "LinkedIn" }, { id: "x", label: "X" }, { id: "ig", label: "Instagram" }, { id: "yt", label: "YouTube" }];
 const PLATFORM_LABEL: Record<string, string> = { li: "LinkedIn", x: "X", ig: "Instagram", yt: "YouTube" };
@@ -387,6 +387,13 @@ function Explorer({ entry, onBack }: { entry: IndexEntry; onBack: () => void }) 
         {ds.dateFrom} → {ds.dateTo} · {ds.posts.length} posts from {ds.orgs.length} organisations. Each post is in one scope. Click a scope, a bar, a number, a column heading or a platform to filter or sort everything on the page.
         {ds.unlabelled > 0 && <span style={{ color: "#e05a5a" }}> {ds.unlabelled} posts have no scope yet.</span>}
       </p>
+      {ds.coverage?.missingWeeks?.length ? (
+        <div role="note" style={{ ...card, padding: 14, marginBottom: 12, color: "var(--text-main)", borderColor: "var(--accent-amber)" }}>
+          <strong>Partial coverage</strong>
+          <div>Missing weeks {ds.coverage.missingWeeks.join(", ")}</div>
+          <div>Organisation coverage by included week {ds.coverage.organisationCounts?.join("; ")}</div>
+        </div>
+      ) : null}
       <button style={{ ...chip(showRules), marginTop: 4 }} onClick={() => setShowRules((v) => !v)}>{showRules ? "Hide" : "ⓘ How posts are sorted"}</button>
       {showRules && (
         <div style={{ ...card, padding: 16, marginTop: 10 }}>
