@@ -76,6 +76,10 @@ async function run(cfg, cb = () => {}, deps = {}) {
     .update(JSON.stringify([from, to, [...orgs].sort()])).digest("hex").slice(0, 24);
   const collectionName = `ALLSCOPE-${from}_${to}-${hash}.json.gz`;
   if (!deps.loadCollected || !deps.saveCollected) throw new Error("Durable All-Scope checkpoint storage is required.");
+  // Check the single Codex sign-in before spending on collection.
+  if (!deps.checkAuth) throw new Error("Codex sign-in check is required.");
+  cb("CHECKPOINT · Checking Codex sign-in before collection", "head");
+  await deps.checkAuth();
   const saved = await deps.loadCollected(collectionName);
   let social, youtube, posts, articles;
   if (saved) {

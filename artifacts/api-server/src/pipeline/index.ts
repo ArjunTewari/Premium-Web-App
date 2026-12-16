@@ -1,3 +1,5 @@
+// @ts-ignore — CommonJS Codex CLI adapter
+import _codex from "./codex-cli.js";
 import { readAllScopeCollection, uploadCheckpoint } from "../lib/report-storage.js";
 /**
  * Pipeline loader — imports CJS pipeline modules via esbuild CJS/ESM interop.
@@ -120,6 +122,7 @@ export const runAllScopes: (
     ...deps,
     loadCollected: readAllScopeCollection,
     saveCollected: uploadCheckpoint,
+    checkAuth: () => (_codex as { ensureAuth: () => Promise<boolean> }).ensureAuth(),
   });
 
 // @ts-ignore — CommonJS module, same interop as above

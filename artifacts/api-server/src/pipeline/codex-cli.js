@@ -69,17 +69,31 @@ function prepareHome() {
   const raw = process.env.CODEX_AUTH_JSON;
   if (!raw) return process.env.CODEX_HOME || undefined;
   let j;
-  try { j = JSON.parse(raw); } catch { throw new CodexError("CODEX_AUTH_JSON is not valid JSON ΓÇö paste the whole contents of ~/.codex/auth.json", { auth: true }); }
+  try { j = JSON.parse(raw); } catch { throw new CodexError("CODEX_AUTH_JSON is not valid JSON", { auth: true }); }
   if (j.auth_mode !== "chatgpt" || j.OPENAI_API_KEY || !j.tokens) {
-    throw new CodexError("CODEX_AUTH_JSON must be a ChatGPT sign-in (auth_mode \"chatgpt\"), not an API key", { auth: true });
+    throw new CodexError("CODEX_AUTH_JSON must contain a ChatGPT sign-in", { auth: true });
   }
-  const home = process.env.CODEX_HOME || path.join(os.tmpdir(), "emerald-codex-home");
+  const home = process.env.CODEX_HOME || path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH || os.tmpdir(), "emerald-codex-home");
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const file = path.join(home, "auth.json");
-  // Keep an existing file: the CLI refreshes its tokens in place, and that copy is newer.
-  if (!fs.existsSync(file)) fs.writeFileSync(file, raw, { mode: 0o600 });
+  const marker = path.join(home, ".auth-seed-sha256");
+  const hash = require("node:crypto").createHash("sha256").update(raw).digest("hex");
+  let previous = "";
+  try { previous = fs.readFileSync(marker, "utf8").trim(); } catch { /* first start */ }
+  const atomicWrite = (target, value) => {
+    const temp = target + ".tmp-" + process.pid;
+    fs.writeFileSync(temp, value, { mode: 0o600 });
+    fs.renameSync(temp, target);
+  };
+  // Preserve tokens refreshed by the CLI until the configured seed changes.
+  // On first upgrade, retain an existing volume's refreshed sign-in.
+  if (!fs.existsSync(file) || (previous && previous !== hash)) atomicWrite(file, raw);
+  if (previous !== hash) atomicWrite(marker, hash);
   return home;
 }
+
+// Record the current seed on boot so later Railway variable changes are recognised.
+try { if (process.env.CODEX_AUTH_JSON) prepareHome(); } catch { /* reported by the sign-in check */ }
 
 function childEnv() {
   // The report service holds database and collector secrets. The model process
@@ -152,18 +166,40 @@ function runOnce(prompt, { timeoutMs }) {
   });
 }
 
+// Only one process may perform the initial token refresh. Other requests
+// wait for it before launching their parallel Codex calls.
+let authCheck = null, authCheckedAt = 0, authFailure = null;
+async function ensureAuth() {
+  if (authFailure) throw authFailure;
+  if (Date.now() - authCheckedAt < 5 * 60 * 1000) return true;
+  if (!authCheck) {
+    authCheck = runOnce("Reply with the single word OK.", { timeoutMs: 120000 })
+      .then((text) => {
+        if (!/ok/i.test(text)) throw new CodexError("Codex sign-in check returned an unexpected response.");
+        authCheckedAt = Date.now();
+        return true;
+      })
+      .catch((err) => { if (err.auth) authFailure = err; throw err; })
+      .finally(() => { authCheck = null; });
+  }
+  return authCheck;
+}
+
 /** Ask ChatGPT (through the Codex CLI) and return the reply text. */
 async function askChatGPT(prompt, opts = {}) {
   const o = { timeoutMs: opts.timeoutMs || TIMEOUT_MS };
   const instruction = opts.system ? `${opts.system}\n\n${prompt}` : prompt;
+  await ensureAuth();
   await acquire();
   try {
+    if (authFailure) throw authFailure;
     for (let attempt = 0; ; attempt++) {
       try {
         const text = await runOnce(instruction, o);
         usage.calls++;
         return text;
       } catch (e) {
+        if (e.auth) authFailure = e;
         if (!e.retryable || attempt >= RETRY_DELAYS_MS.length) { usage.failures++; throw e; }
         await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
       }
@@ -195,9 +231,7 @@ function parseAnswers(text, n) {
 
 /** Pre-run check: is the Codex CLI signed in and usable right now? */
 async function ping() {
-  const text = await askChatGPT("Reply with the single word OK.", { timeoutMs: 120000 });
-  if (!/ok/i.test(text)) throw new CodexError(`Codex answered unexpectedly: ${text.slice(0, 80)}`);
-  return true;
+  return ensureAuth();
 }
 
-module.exports = { askChatGPT, askChatGPTBatch, parseAnswers, ping, resolveCli, childEnv, CodexError, usage };
+module.exports = { ensureAuth, askChatGPT, askChatGPTBatch, parseAnswers, ping, resolveCli, childEnv, CodexError, usage };
