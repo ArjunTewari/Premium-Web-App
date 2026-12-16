@@ -2708,7 +2708,7 @@ It is removed from the Reports list and from the Trends charts. This cannot be u
               </div>
               {!trendAll && (
                 <div style={{ fontSize: 13.5, lineHeight: 1.45, color: C.muted, marginBottom: 20, padding: "8px 12px", border: `1px solid ${C.border}`, borderRadius: 8 }}>
-                  {trendSubjectActive === "AQ" ? "Air quality uses labelled All-Scope data where available, with older subject reports as a fallback." : "This chart uses only the matching subject in each All-Scope Interactive dataset."} Press and TV counts reflect stored real articles. All-Scope datasets do not include LLM measurements.
+                  {trendSubjectActive === "AQ" ? "Air quality uses labelled All-Scope data where available, with older subject reports as a fallback." : "This chart uses only the matching subject in each All-Scope Interactive dataset."} Missing complete weeks are derived from dated records in saved multiweek datasets. Press and TV counts reflect stored real articles. All-Scope datasets do not include LLM measurements.
                 </div>
               )}
               {trendAll && (
