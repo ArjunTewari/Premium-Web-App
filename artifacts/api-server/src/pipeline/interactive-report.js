@@ -103,6 +103,7 @@ footer{margin-top:34px;color:var(--mut);font-size:13px}`;
 <title>${esc(title)} — ${esc(ds.dateFrom)} to ${esc(ds.dateTo)}</title><style>${css}</style></head><body><main id="top">
 <div class="ey">All Scope · ${esc(TOPICS[topic])}</div><h1>${esc(title)}</h1>
 <div class="rm">Period: ${esc(ds.dateFrom)} &rarr; ${esc(ds.dateTo)} &middot; ${ds.posts.length} posts from ${ds.orgs.length} organisations &middot; generated ${esc(generated)}</div>
+${ds.coverage && Array.isArray(ds.coverage.missingWeeks) && ds.coverage.missingWeeks.length ? `<p class="mut" role="note"><strong>Partial coverage.</strong> Missing weeks: ${ds.coverage.missingWeeks.map(esc).join(", ")}. Organisation coverage by included week: ${(ds.coverage.organisationCounts || []).map(esc).join("; ")}. Counts include only the saved records.</p>` : ""}
 <p class="mut">Each post is put in the one scope it is mainly about: air quality, climate, sustainability, or other.${topic === "full" ? "" : ` This report shows only the ${esc(labelOf(topic))} posts.`}</p>
 <h2>Scope summary</h2><div class="tiles">${tiles}</div>
 <h2>${topic === "full" ? "Posts by scope, per organisation" : `${esc(labelOf(topic))} posts by platform, per organisation`}</h2><div class="charts">${postBars}</div>
