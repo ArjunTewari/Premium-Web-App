@@ -111,7 +111,7 @@ export async function publishMonthlyInteractiveIfReady(): Promise<string | null>
     if (!orgs.length || datasets.some((ds, i) => !sameOrganisations(orgs, ds.orgs ?? []) || ds.dateFrom !== ordered[i].dateFrom || ds.dateTo !== ordered[i].dateTo)) continue;
 
     const dateFrom = datasets[0].dateFrom, dateTo = datasets[3].dateTo;
-    const existing = (rawIndex as WeeklyIndexEntry[]).some((e) => e.dateFrom === dateFrom && e.dateTo === dateTo && e.orgs === orgs.length && (e.periodType === "monthly" || /^All-Scope-(?:4-week|Monthly)-/i.test(String(e.name))));
+    const existing = (rawIndex as WeeklyIndexEntry[]).some((e) => e.dateFrom === dateFrom && e.dateTo === dateTo && e.orgs === orgs.length && !e.partial && (e.periodType === "monthly" || /^All-Scope-(?:4-week|Monthly)-/i.test(String(e.name))));
     if (existing) return null;
 
     const name = `All-Scope-Monthly-${dateTo.replaceAll("-", "")}-${orgs.length}orgs.json`;
