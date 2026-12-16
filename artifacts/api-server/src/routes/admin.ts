@@ -6,6 +6,8 @@ import { db, reportLogsTable, usersTable } from "@workspace/db";
 import { requireAdmin } from "../middleware/require-auth.js";
 import { sendPasswordResetEmail } from "../lib/mailer.js";
 import { logger } from "../lib/logger.js";
+// @ts-ignore JavaScript Codex adapter
+import codex from "../pipeline/codex-cli.js";
 
 const router = Router();
 
@@ -107,6 +109,15 @@ router.post("/admin/users/:username/reset-password", requireAdmin, async (req: R
   }
 
   return res.json({ status: "ok", newPassword, email: user.email, emailed });
+});
+
+router.post("/admin/codex-check", requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    if (await codex.ensureAuth()) return res.json({ ok: true });
+  } catch {
+    // Do not return CLI output or credentials to the browser.
+  }
+  return res.status(503).json({ ok: false, error: "Codex sign-in needs renewal. Update CODEX_AUTH_JSON in Railway." });
 });
 
 export default router;

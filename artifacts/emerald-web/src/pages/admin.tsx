@@ -75,6 +75,21 @@ export default function Admin() {
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
   const [expanded, setExpanded] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [codexStatus, setCodexStatus] = useState("");
+  const [checkingCodex, setCheckingCodex] = useState(false);
+  async function checkCodex() {
+    setCheckingCodex(true);
+    setCodexStatus("");
+    try {
+      const response = await fetch("/api/admin/codex-check", { method: "POST", credentials: "include" });
+      const data = await response.json();
+      setCodexStatus(response.ok && data.ok ? "Codex sign-in is working." : data.error || "Codex check failed.");
+    } catch {
+      setCodexStatus("Could not check Codex sign-in.");
+    } finally {
+      setCheckingCodex(false);
+    }
+  }
   const [resettingUser, setResettingUser] = useState<string | null>(null);
   const [resetResult, setResetResult] = useState<{ username: string; newPassword: string; email: string | null; emailed: boolean } | null>(null);
   useEffect(() => {
@@ -152,6 +167,13 @@ export default function Admin() {
               Logout
             </button>
           </div>
+        </div>
+
+        <div style={{ marginBottom: "1.5rem" }}>
+          <button onClick={checkCodex} disabled={checkingCodex} style={ghostBtn}>
+            {checkingCodex ? "Checking…" : "Check Codex sign-in"}
+          </button>
+          {codexStatus && <p role="status">{codexStatus}</p>}
         </div>
 
         {loading ? (
