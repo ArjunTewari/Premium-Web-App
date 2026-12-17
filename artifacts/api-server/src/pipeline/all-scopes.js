@@ -137,7 +137,31 @@ async function run(cfg, cb = () => {}, deps = {}) {
   await S.labelArticles(articles, { askClaude, log: (m) => cb(m) });
 
   const name = interactiveName({ dateFrom: from, dateTo: to, orgs: orgs.length });
-  const ds = S.buildDataset({ posts, articles, from, to, framework: "all", orgs: [...orgs], reportName: name });
+  // Optional paid AEO collection is explicitly enabled at generation time only.
+  // Existing installations keep their current no-probe behaviour by default.
+  let scopeAeo;
+  if (process.env.PREFETCH_SCOPE_AEO === "1") {
+    scopeAeo = {};
+    const si = require("./social-intelligence");
+    const fw = require("./frameworks");
+    for (const scope of ["air-quality", "climate", "sustainability"]) {
+      cancelled(cfg);
+      try {
+        const queries = fw.getFramework(scope).aeoQuestionsReport;
+        const result = await si.runAEO({ ...cfg, AEO_QUERIES: queries }, orgs, cb);
+        const scores = {};
+        for (const org of orgs) {
+          const r = result[org];
+          if (r && Object.keys(r.llmBreakdown || {}).length)
+            scores[org] = { score: r.score, mentions: r.mentions, models: r.llmBreakdown };
+        }
+        if (Object.keys(scores).length) scopeAeo[scope] = { source: "Collected with this run", scores };
+      } catch (err) {
+        cb(`Scope LLM collection failed for ${scope}: ${err.message}`, "warn");
+      }
+    }
+  }
+  const ds = S.buildDataset({ posts, articles, from, to, framework: "all", orgs: [...orgs], reportName: name, social, youtube, scopeAeo });
   if (ds.unlabelled) throw new Error(`${ds.unlabelled} posts or articles could not be given a scope (a Codex batch failed), so nothing was published. Run again.`);
 
   // 4 — the long report (same layout as a subject's Full report, Client View): built from the same data, so both agree.
