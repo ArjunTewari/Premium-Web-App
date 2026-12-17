@@ -29,6 +29,7 @@ const { trendSummaryOfDataset, weeklySlicesOfDataset } = _interactiveTrend as {
 };
 import { logger } from "../lib/logger.js";
 import { publishInteractiveWithMonthly } from "../lib/monthly-interactive.js";
+import { enrichInteractiveDataset } from "../lib/interactive-scope-insights.js";
 
 // Fallback report period when the client doesn't send one — a rolling month
 // ending today, computed fresh on every request instead of a fixed date. The
@@ -77,9 +78,9 @@ setInterval(() => {
 
 // ── GET /run/status/:runId — poll for result after SSE drop ──────────────────
 router.get("/run/status/:runId", requireAuth, (req: Request, res: Response) => {
-  const entry = runStore.get(req.params.runId);
+  const entry = runStore.get(String(req.params.runId));
   if (!entry) return res.status(404).json({ status: "not_found" });
-  res.json(entry);
+  return res.json(entry);
 });
 
 // ── POST /run/cancel/:runId — stop an in-flight report generation ────────────
@@ -328,6 +329,7 @@ router.post("/run", requireAuth, async (req: Request, res: Response) => {
   }
 
   if (!clientDisconnected && !res.writableEnded) res.end();
+  return res;
 });
 
 router.get("/frameworks", requireAuth, (_req: Request, res: Response) => {
@@ -625,9 +627,11 @@ router.get("/interactive/:name", requireAuth, async (req: Request, res: Response
   const name = String(req.params.name ?? "");
   const body = await getInteractiveDataset(name);
   if (!body) return res.status(404).json({ error: "Not found" });
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "private, max-age=300");
-  return res.send(body);
+  try {
+    const dataset = await enrichInteractiveDataset(JSON.parse(body));
+    res.setHeader("Cache-Control", "private, max-age=300");
+    return res.json(dataset);
+  } catch { return res.status(500).json({ error: "Invalid report data" }); }
 });
 
 // The Interactive section as a stand-alone report: ?topic=full|air-quality|climate|sustainability & orgs=A|B (none = all organisations).
@@ -638,7 +642,7 @@ async function interactiveReport(name: string, topicIn: unknown, orgsIn: unknown
   const body = await getInteractiveDataset(name);
   if (!body) return null;
   let dataset: { orgs?: string[]; dateFrom?: string; dateTo?: string; report?: string | null };
-  try { dataset = JSON.parse(body); } catch { return null; }
+  try { dataset = await enrichInteractiveDataset(JSON.parse(body)); } catch { return null; }
   const topic = (INTERACTIVE_TOPICS as readonly string[]).includes(String(topicIn)) ? (String(topicIn) as InteractiveTopic) : "full";
   const orgs = (Array.isArray(orgsIn) ? orgsIn : String(orgsIn ?? "").split("|")).map((o) => String(o)).filter(Boolean).slice(0, 60);
   // The Full report of all organisations is the long report the same run made (audited, Client View layout). Only a chosen topic

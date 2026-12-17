@@ -16,6 +16,7 @@ type InteractiveDataset = {
   generatedAt: string;
   scopes: unknown[];
   scopeInfo?: unknown[];
+  scopeAeo?: Record<string, { source: string; note?: string; scores: Record<string, { score: number; mentions: number; models?: Record<string, { mentions: number; total: number }> }> }>;
   articles?: Array<Record<string, unknown>>;
   articlesSample?: boolean;
   orgs: string[];
@@ -75,6 +76,30 @@ function combine(weeks: InteractiveDataset[], name: string): InteractiveDataset 
     articles: unique(weeks.flatMap((w) => w.articles ?? []), "article"),
     unlabelled: weeks.reduce((n, w) => n + (Number(w.unlabelled) || 0), 0),
   };
+  // Never inherit the first week's LLM scores as if they covered the month.
+  delete ds.scopeAeo;
+  const combined: NonNullable<InteractiveDataset["scopeAeo"]> = {};
+  for (const scope of ["air-quality", "climate", "sustainability"]) {
+    const parts = weeks.map((w) => w.scopeAeo?.[scope]);
+    if (parts.some((p) => !p)) continue;
+    const scores: NonNullable<InteractiveDataset["scopeAeo"]>[string]["scores"] = {};
+    for (const org of ds.orgs) {
+      const values = parts.map((p) => p?.scores[org]);
+      if (values.some((v) => !v || !v.models || !Object.keys(v.models).length)) continue;
+      const models: Record<string, { mentions: number; total: number }> = {};
+      for (const value of values) for (const [model, v] of Object.entries(value!.models!)) {
+        models[model] ??= { mentions: 0, total: 0 };
+        models[model].mentions += v.mentions;
+        models[model].total += v.total;
+      }
+      const mentions = Object.values(models).reduce((n, v) => n + v.mentions, 0);
+      const total = Object.values(models).reduce((n, v) => n + v.total, 0);
+      if (total) scores[org] = { score: Math.round(mentions / total * 100), mentions, models };
+    }
+    if (Object.keys(scores).length) combined[scope] = { source: "Combined weekly LLM measurements", scores,
+      note: "Counts combine separate weekly probes; they are not a single monthly probe." };
+  }
+  if (Object.keys(combined).length) ds.scopeAeo = combined;
   return ds;
 }
 

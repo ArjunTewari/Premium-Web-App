@@ -7,7 +7,7 @@
  * `dataset` is a week's (or any period's) posts file (see post-scopes.js). `topic` is "full" (every scope, including Other) or one
  * of air-quality / climate / sustainability; `orgs` limits the page to those organisations (none = all of them).
  * Each organisation gets a bar: in the full report split by scope, in a topic report by platform; a second chart does the same for
- * press and TV articles. Everything is drawn in the page itself (no script), so the file opens anywhere. Nothing here reads or uses the AI-assistant (AEO) measurement.
+ * press and TV articles. Everything is drawn in the page itself (no script), so the file opens anywhere.
  */
 
 const { injectReportTag } = require("./report-tag");
@@ -75,7 +75,36 @@ function renderInteractiveReport(ds, opts = {}) {
       : Object.keys(KIND).map((k) => ({ label: KIND[k], value: mine.filter((a) => a.k === k).length, colour: COLOUR[k] }));
     return { org: o, total: mine.length, segs };
   }));
-  const sampleNote = ds.articlesSample ? '<p class="warn"><b>Sample data.</b> The air-quality articles are the ones collected. The climate, sustainability and other articles are placeholders to show the chart; they are not real articles. Fetching articles on every subject is not built yet.</p>' : "";
+  // Use only the data loaded with the report. No queries are made while rendering.
+  const scopeDetails = topic === "full" ? "" : (() => {
+    const num = (v) => Number.isFinite(v) ? Math.max(0, v) : 0;
+    const socialRows = orgs.flatMap((o) => Object.keys(PLATFORM).map((p) => {
+      const mine = posts.filter((x) => x.o === o && x.p === p);
+      const followers = mine.filter((x) => num(x.f) > 0);
+      const viewed = mine.filter((x) => num(x.v) > 0);
+      const measured = followers.length ? followers : viewed;
+      const basis = followers.length ? "followers" : "views";
+      const rate = measured.length ? measured.reduce((s, x) => s + 100 * (num(x.l) + num(x.c) + (p === "ig" || p === "yt" ? 0 : num(x.h))) / (followers.length ? num(x.f) : num(x.v)), 0) / measured.length : null;
+      return { o, p, count: mine.length, measured: measured.length, basis, rate,
+        likes: mine.reduce((n,x) => n+num(x.l),0), comments: mine.reduce((n,x) => n+num(x.c),0),
+        shares: mine.reduce((n,x) => n+num(x.h),0), views: mine.reduce((n,x) => n+num(x.v),0) };
+    })).filter((r) => r.count);
+    const social = `<h2>${esc(labelOf(topic))} social media</h2><p class="mut">ER is the mean post-level rate, using followers when available and views otherwise.</p>
+      <table class="bt"><thead><tr><th>Organisation</th><th>Platform</th><th>Posts</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Views</th><th>ER</th></tr></thead><tbody>
+      ${socialRows.map((r) => `<tr><td>${esc(r.o)}</td><td>${esc(PLATFORM[r.p])}</td><td>${r.count}</td><td>${r.likes}</td><td>${r.comments}</td><td>${r.shares}</td><td>${r.views}</td><td>${r.rate === null ? "Unavailable" : r.rate.toFixed(2) + "% (" + r.basis + ", " + r.measured + "/" + r.count + ")"}</td></tr>`).join("")}</tbody></table>`;
+    const aeo = ds.scopeAeo?.[topic];
+    const llm = `<h2>${esc(labelOf(topic))} LLM visibility</h2>` + (!aeo
+      ? '<p class="mut">No saved LLM measurement is available for this scope and period.</p>'
+      : `<p class="mut">${esc(aeo.source)} · ${esc(aeo.note || "")}</p><table class="bt"><thead><tr><th>Organisation</th><th>AEO score</th><th>Mentions</th></tr></thead><tbody>${orgs.map((o) => {
+          const s = aeo.scores?.[o]; return `<tr><td>${esc(o)}</td><td>${s ? esc(s.score) + "/100" : "—"}</td><td>${s ? esc(s.mentions) : "—"}</td></tr>`;
+        }).join("")}</tbody></table>`);
+    const press = `<h2>${esc(labelOf(topic))} press sources</h2>` + arts.filter((a) => orgs.includes(a.o) && !a.z).map((a) => {
+      const url = typeof a.u === "string" && (a.u.startsWith("https://") || a.u.startsWith("http://")) ? a.u : "";
+      return `<p>${esc(a.o)} · ${esc(KIND[a.k] || a.k)} · ${esc(a.x)} · ${esc(a.d)} · ${url ? `<a href="${esc(url)}" rel="noopener" target="_blank">${esc(a.t)}</a>` : esc(a.t)}</p>`;
+    }).join("");
+    return social + llm + press;
+  })();
+  const sampleNote = ds.articlesSample ? '<p class="warn"><b>Sample data.</b> Some articles are placeholders used in the chart. Scope details exclude placeholders.</p>' : "";
 
   const bench = `<table class="bt"><thead><tr><th></th>${cols.map((c) => `<th style="color:${COLOUR[c] || "inherit"}">${esc(colLabel(c))}</th>`).join("")}</tr></thead><tbody>
 <tr><td><b>Total (all ${ds.orgs.length} organisations)</b></td>${cols.map((c) => `<td class="c">${totals[c]}</td>`).join("")}</tr>
@@ -108,6 +137,7 @@ ${ds.coverage && Array.isArray(ds.coverage.missingWeeks) && ds.coverage.missingW
 <h2>Scope summary</h2><div class="tiles">${tiles}</div>
 <h2>${topic === "full" ? "Posts by scope, per organisation" : `${esc(labelOf(topic))} posts by platform, per organisation`}</h2><div class="charts">${postBars}</div>
 <h2>${topic === "full" ? "Press and TV articles by scope, per organisation" : `${esc(labelOf(topic))} press and TV articles, per organisation`}</h2>${sampleNote}<div class="charts">${artBars}</div>
+${scopeDetails}
 <h2>Benchmark table</h2>${bench}
 <h2>Posts <span class="mut" style="font-size:14px;font-weight:400">(most engagement first, up to 20)</span></h2>${topHtml}
 <footer>Starline Tech · Triple Media Pulse · publicly available data</footer></main></body></html>`;

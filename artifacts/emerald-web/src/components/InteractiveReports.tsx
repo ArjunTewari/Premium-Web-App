@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ScopeInsights, { type ScopedAeo } from "./ScopeInsights";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
 // The Interactive tab: the same list as Reports, with an "Interact" button on each row. A row opens the period's social posts,
@@ -6,10 +7,10 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 
 interface IndexEntry { name: string; size: number; mtime: string; dateFrom: string; dateTo: string; orgs: number; posts: number; counts?: Record<string, number>; periodType?: "weekly" | "monthly" }
 type Platform = "li" | "x" | "ig" | "yt";
-interface Post { o: string; p: Platform; s: string | null; d: string; t: string; u: string; l: number; c: number; h: number; v: number }
+interface Post { o: string; p: Platform; s: string | null; d: string; t: string; u: string; l: number; c: number; h: number; v: number; f?: number }
 interface Article { o: string; k: "press" | "tv"; x: string; s: string; d: string; t: string; u: string; z?: number }
 interface ScopeInfo { id: string; label: string; rule: string; keywords: string[] }
-interface Dataset { coverage?: { missingWeeks?: string[]; organisationCounts?: string[]; notes?: string[] }; report: string | null; dateFrom: string; dateTo: string; scopes: { id: string; label: string }[]; scopeInfo?: ScopeInfo[]; articles?: Article[]; articlesSample?: boolean; orgs: string[]; unlabelled: number; posts: Post[] }
+interface Dataset { scopeAeo?: Record<string, ScopedAeo>; coverage?: { missingWeeks?: string[]; organisationCounts?: string[]; notes?: string[] }; report: string | null; dateFrom: string; dateTo: string; scopes: { id: string; label: string }[]; scopeInfo?: ScopeInfo[]; articles?: Article[]; articlesSample?: boolean; orgs: string[]; unlabelled: number; posts: Post[] }
 
 const PLATFORMS: { id: Platform; label: string }[] = [{ id: "li", label: "LinkedIn" }, { id: "x", label: "X" }, { id: "ig", label: "Instagram" }, { id: "yt", label: "YouTube" }];
 const PLATFORM_LABEL: Record<string, string> = { li: "LinkedIn", x: "X", ig: "Instagram", yt: "YouTube" };
@@ -459,6 +460,11 @@ function Explorer({ entry, onBack }: { entry: IndexEntry; onBack: () => void }) 
         </div>
       </Section>
 
+      {scopes?.length === 1 && <ScopeInsights scope={scopes[0]} label={labelOf(scopes[0])}
+        orgs={focus.length ? ds.orgs.filter((o) => focus.includes(o)) : ds.orgs}
+        posts={ds.posts} articles={ds.articles || []} platforms={platforms} kinds={kinds}
+        aeo={ds.scopeAeo?.[scopes[0]]} />}
+
       <Section n={3} title="Scope summary" note="How many posts are in each scope. Click a scope to show only it; click more to add them.">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
           <button onClick={() => { setScopes(null); setShown(20); }} style={{ ...card, textAlign: "left", padding: "12px 14px", cursor: "pointer", borderColor: scopes === null ? "var(--text-main)" : undefined, color: "var(--text-main)" }}>
@@ -540,7 +546,7 @@ function Explorer({ entry, onBack }: { entry: IndexEntry; onBack: () => void }) 
       <Section n={6} title="Press and TV articles by scope (chart)" note={`Articles per organisation in each scope, ${kinds.length === 2 ? "press and TV" : KIND_LABEL[kinds[0]]}. Click a name or a bar to focus; hover for the numbers.`}>
         {ds.articlesSample && (
           <div style={{ background: "rgba(201,146,42,.12)", border: "1px solid rgba(201,146,42,.35)", borderRadius: 8, padding: "8px 12px", fontSize: 13.5, color: "var(--text-main)", marginBottom: 10 }}>
-            <strong>Sample data.</strong> The air-quality articles are the ones collected. The climate, sustainability and other articles are placeholders to show the chart; they are not real articles. Fetching articles on every subject is not built yet.
+            <strong>Sample data.</strong> Some articles are placeholders used in the chart. Scope details exclude placeholders.
           </div>
         )}
         <div style={{ ...card, padding: "18px 12px 8px" }}>

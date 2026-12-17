@@ -257,10 +257,25 @@ function sampleArticles(orgs, from, to) {
 }
 
 /** The file the Interactive tab reads. */
-function buildDataset({ posts, articles, from, to, framework, orgs, reportName, generatedAt }) {
+function buildDataset({ posts, articles, from, to, framework, orgs, reportName, generatedAt, social = [], youtube = [], scopeAeo }) {
+  // Followers are captured with the collection, never fetched when a scope is opened.
+  const audience = (p) => {
+    const r = social.find((x) => x.org === p.org);
+    let n;
+    if (p.platform === "li") n = r?.liData?.followers;
+    else if (p.platform === "x") n = r?.twData?.followers;
+    else if (p.platform === "ig") n = r?.igData?.followers;
+    else if (p.platform === "yt") {
+      const videos = youtube.find((x) => x.org === p.org)?.videos || [];
+      const video = videos.find((v) => v.url && v.url === p.url);
+      if (video && !video.subsHidden) n = video.subscribers;
+    }
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
   const unlabelled = posts.filter((p) => !p.scope).length + (articles || []).filter((a) => !a.scope).length;
   return {
     version: 1,
+    ...(scopeAeo ? { scopeAeo } : {}),
     report: reportName || null,
     framework: framework || "all",
     dateFrom: from, dateTo: to,
@@ -274,7 +289,7 @@ function buildDataset({ posts, articles, from, to, framework, orgs, reportName, 
     articles: (articles || []).map((a) => ({ o: a.org, k: a.kind, x: a.outlet, s: a.scope, d: a.date, t: a.title, u: a.url, ...(a.sample ? { z: 1 } : {}) })),
     articlesSample: (articles || []).some((a) => a.sample),
     // short keys keep the file small; the UI knows them: o=org, p=platform, s=scope, d=date, t=text, u=url, l=likes, c=comments, h=shares, v=views
-    posts: posts.map((p) => ({ o: p.org, p: p.platform, s: p.scope, d: p.date, t: p.text.slice(0, 400), u: p.url, l: p.likes, c: p.comments, h: p.shares, v: p.views })),
+    posts: posts.map((p) => ({ o: p.org, p: p.platform, s: p.scope, d: p.date, t: p.text.slice(0, 400), u: p.url, l: p.likes, c: p.comments, h: p.shares, v: p.views, ...(audience(p) ? { f: audience(p) } : {}) })),
   };
 }
 
