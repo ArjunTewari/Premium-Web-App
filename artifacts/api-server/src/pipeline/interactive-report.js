@@ -33,6 +33,8 @@ function bars(rows) {
 }
 
 function renderInteractiveReport(ds, opts = {}) {
+  if (opts.topic && opts.topic !== "full" && TOPICS[opts.topic])
+    return require("./scoped-report").renderScopedReport(ds, opts);
   const topic = TOPICS[opts.topic] ? opts.topic : "full";
   const scopes = ds.scopes.map((s) => s.id);
   const labelOf = (id) => (ds.scopes.find((s) => s.id === id) || { label: id }).label;
@@ -76,34 +78,7 @@ function renderInteractiveReport(ds, opts = {}) {
     return { org: o, total: mine.length, segs };
   }));
   // Use only the data loaded with the report. No queries are made while rendering.
-  const scopeDetails = topic === "full" ? "" : (() => {
-    const num = (v) => Number.isFinite(v) ? Math.max(0, v) : 0;
-    const socialRows = orgs.flatMap((o) => Object.keys(PLATFORM).map((p) => {
-      const mine = posts.filter((x) => x.o === o && x.p === p);
-      const followers = mine.filter((x) => num(x.f) > 0);
-      const viewed = mine.filter((x) => num(x.v) > 0);
-      const measured = followers.length ? followers : viewed;
-      const basis = followers.length ? "followers" : "views";
-      const rate = measured.length ? measured.reduce((s, x) => s + 100 * (num(x.l) + num(x.c) + (p === "ig" || p === "yt" ? 0 : num(x.h))) / (followers.length ? num(x.f) : num(x.v)), 0) / measured.length : null;
-      return { o, p, count: mine.length, measured: measured.length, basis, rate,
-        likes: mine.reduce((n,x) => n+num(x.l),0), comments: mine.reduce((n,x) => n+num(x.c),0),
-        shares: mine.reduce((n,x) => n+num(x.h),0), views: mine.reduce((n,x) => n+num(x.v),0) };
-    })).filter((r) => r.count);
-    const social = `<h2>${esc(labelOf(topic))} social media</h2><p class="mut">ER is the mean post-level rate, using followers when available and views otherwise.</p>
-      <table class="bt"><thead><tr><th>Organisation</th><th>Platform</th><th>Posts</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Views</th><th>ER</th></tr></thead><tbody>
-      ${socialRows.map((r) => `<tr><td>${esc(r.o)}</td><td>${esc(PLATFORM[r.p])}</td><td>${r.count}</td><td>${r.likes}</td><td>${r.comments}</td><td>${r.shares}</td><td>${r.views}</td><td>${r.rate === null ? "Unavailable" : r.rate.toFixed(2) + "% (" + r.basis + ", " + r.measured + "/" + r.count + ")"}</td></tr>`).join("")}</tbody></table>`;
-    const aeo = ds.scopeAeo?.[topic];
-    const llm = `<h2>${esc(labelOf(topic))} LLM visibility</h2>` + (!aeo
-      ? '<p class="mut">No saved LLM measurement is available for this scope and period.</p>'
-      : `<p class="mut">${esc(aeo.source)} · ${esc(aeo.note || "")}</p><table class="bt"><thead><tr><th>Organisation</th><th>AEO score</th><th>Mentions</th></tr></thead><tbody>${orgs.map((o) => {
-          const s = aeo.scores?.[o]; return `<tr><td>${esc(o)}</td><td>${s ? esc(s.score) + "/100" : "—"}</td><td>${s ? esc(s.mentions) : "—"}</td></tr>`;
-        }).join("")}</tbody></table>`);
-    const press = `<h2>${esc(labelOf(topic))} press sources</h2>` + arts.filter((a) => orgs.includes(a.o) && !a.z).map((a) => {
-      const url = typeof a.u === "string" && (a.u.startsWith("https://") || a.u.startsWith("http://")) ? a.u : "";
-      return `<p>${esc(a.o)} · ${esc(KIND[a.k] || a.k)} · ${esc(a.x)} · ${esc(a.d)} · ${url ? `<a href="${esc(url)}" rel="noopener" target="_blank">${esc(a.t)}</a>` : esc(a.t)}</p>`;
-    }).join("");
-    return social + llm + press;
-  })();
+  const scopeDetails = "";
   const sampleNote = ds.articlesSample ? '<p class="warn"><b>Sample data.</b> Some articles are placeholders used in the chart. Scope details exclude placeholders.</p>' : "";
 
   const bench = `<table class="bt"><thead><tr><th></th>${cols.map((c) => `<th style="color:${COLOUR[c] || "inherit"}">${esc(colLabel(c))}</th>`).join("")}</tr></thead><tbody>
