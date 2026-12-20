@@ -13,7 +13,9 @@ function renderScopedReport(ds, opts = {}) {
   const n = (v) => Number.isFinite(v) && v >= 0 ? v : 0;
   const link = (url, title) => /^https?:\/\//i.test(String(url || "")) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title || url)}</a>` : esc(title || "");
   const section = (id, number, title, desc, content) => `<section class="sec" id="${id}"><div class="sh"><div class="se">Section ${String(number).padStart(2, "0")}</div><h2 class="st">${esc(title)}</h2><div class="sd">${esc(desc)}</div><div class="sdiv"></div></div>${content}</section>`;
-  const table = (headers, rows) => `<div style="overflow-x:auto"><table class="nt"><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((v) => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const palette = ["3d8ef0","e05c3a","4caf74","c9922a","a371f7","e05c5c","14b8a6","f97316","8b5cf6","06b6d4","84cc16","ef4444","ec4899"];
+  const orgColors = new Map(ds.orgs.map((o,i) => [esc(o), "#" + palette[i % palette.length]]));
+  const table = (headers, rows) => `<div style="overflow-x:auto"><table class="nt"><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((v,i) => i === 0 && orgColors.has(v) ? `<td><span style="font-family:monospace;font-weight:700;color:${orgColors.get(v)}">${v}</span></td>` : `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   const count = (o, kind) => arts.filter((a) => a.o === o && a.k === kind).length;
   const orgRows = (kind) => [...orgs].sort((a,b) => count(b,kind)-count(a,kind)).map((o) => [esc(o), count(o,kind)]);
   const aeo = ds.scopeAeo?.[scope.id];
@@ -24,13 +26,7 @@ function renderScopedReport(ds, opts = {}) {
       const v = s?.models?.[m]; return v ? `${esc(v.mentions)}/${esc(v.total)}` : "—";
     })];
   });
-  const socialRows = orgs.flatMap((o) => Object.entries(platforms).map(([p, label]) => {
-    const mine = posts.filter((x) => x.o === o && x.p === p);
-    const followers = mine.filter((x) => n(x.f) > 0), viewed = mine.filter((x) => n(x.v) > 0);
-    const measured = followers.length ? followers : viewed;
-    const rate = measured.length ? measured.reduce((sum, x) => sum + 100 * (n(x.l) + n(x.c) + (p === "ig" || p === "yt" ? 0 : n(x.h))) / (followers.length ? n(x.f) : n(x.v)), 0) / measured.length : null;
-    return [esc(o), esc(label), mine.length, mine.reduce((s,x) => s+n(x.l),0), mine.reduce((s,x) => s+n(x.c),0), mine.reduce((s,x) => s+n(x.h),0), mine.reduce((s,x) => s+n(x.v),0), rate === null ? "—" : `${rate.toFixed(2)}% (${followers.length ? "followers" : "views"}, ${measured.length}/${mine.length})`];
-  }).filter((r) => r[2] > 0));
+  const { renderScopedSocial } = require("./scoped-social-table");
   const citeRows = arts.map((a) => [esc(a.o), esc(a.x), esc(a.d), link(a.u,a.t)]);
   const sections = [
     ["sov", "Press Analytics", "Article mentions for the selected scope and organisations.", table(["Organisation","Press articles"], orgRows("press"))],
@@ -39,7 +35,7 @@ function renderScopedReport(ds, opts = {}) {
     ["aeo", "LLM Visibility", "Saved AI visibility measurements for this scope.", aeo
       ? `<p class="sd">${esc(aeo.source)}. ${esc(aeo.note || "")} Model columns show mentions per questions measured.</p>${table(["Organisation","AEO score","Mentions",...models],llmRows)}`
       : "<p>No saved LLM measurement is available for this scope and period.</p>"],
-    ["social", "Social Media Presence", "Scope-specific posts and engagement by platform. ER uses the mean post-level rate, with followers or views as the denominator.", table(["Organisation","Platform","Posts","Likes","Comments","Shares","Views","ER"], socialRows)],
+    ["social", "Social Media Presence", "Scope-specific social presence by organisation, with platform colours, engagement rates, audience sizes and share of voice.", renderScopedSocial(posts, orgs, ds.orgs)],
     ["score", "Organisation Summary", "Counts for the selected scope and organisations.", table(["Organisation","Press","TV","Social posts","LLM mentions"],orgs.map((o) => [esc(o),count(o,"press"),count(o,"tv"),posts.filter((p) => p.o === o).length, aeo?.scores?.[o] ? esc(aeo.scores[o].mentions) : "—"]))]
   ];
   const css = require("./report-theme")(orgs, `175px ${orgs.map(() => "1fr").join(" ")}`);
