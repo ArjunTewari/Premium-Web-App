@@ -114,6 +114,7 @@ ${ds.coverage && Array.isArray(ds.coverage.missingWeeks) && ds.coverage.missingW
 <h2>${topic === "full" ? "Press and TV articles by scope, per organisation" : `${esc(labelOf(topic))} press and TV articles, per organisation`}</h2>${sampleNote}<div class="charts">${artBars}</div>
 ${scopeDetails}
 <h2>Benchmark table</h2>${bench}
+${topic === "full" ? require("./llm-scope-ranking").renderScopeRanking(ds.scopeAeo, orgs) : ""}
 <h2>Posts <span class="mut" style="font-size:14px;font-weight:400">(most engagement first, up to 20)</span></h2>${topHtml}
 <footer>Starline Tech · Triple Media Pulse · publicly available data</footer></main></body></html>`;
   return injectReportTag(html, { kind: opts.topic && opts.topic !== "full" ? `${TOPICS[topic]} report` : "Full report", from: ds.dateFrom, to: ds.dateTo });
