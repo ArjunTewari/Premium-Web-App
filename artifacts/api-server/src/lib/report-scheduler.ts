@@ -114,8 +114,8 @@ async function fireSchedule(schedule: ReportSchedule, mondayDateKey: string): Pr
     if (checks.fatal.length) throw new Error(`Pre-run check failed: ${checks.fatal.join(" | ")}`);
     const result = await runAllScopes(cfg, cb, {
       publish: publishInteractiveWithMonthly,
-      report: (resumeCheckpoint) => generateAndDeliverReport({
-        cfg: { ...cfg, FRAMEWORK: "all", SCOPE_KEYWORDS: [], AEO_QUERIES: [], resumeCheckpoint },
+      report: (resumeCheckpoint, scopeAeo) => generateAndDeliverReport({
+        cfg: { ...cfg, FRAMEWORK: "all", SCOPE_KEYWORDS: [], AEO_QUERIES: [], resumeCheckpoint, SCOPE_AEO: scopeAeo },
         cb,
         generatedByUsername: `schedule:${schedule.label}`,
         recipientEmail: schedule.recipientEmail || null,
