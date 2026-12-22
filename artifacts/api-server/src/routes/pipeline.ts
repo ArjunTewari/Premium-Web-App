@@ -289,9 +289,9 @@ router.post("/run", requireAuth, async (req: Request, res: Response) => {
         // The standalone Interactive report remains available without the long-report audit.
         ...(cfg.DATE_FROM === "2026-11-30" && cfg.DATE_TO === "2026-12-06" && cfg.ORGS.length === 23
           ? {}
-          : { report: (resumeCheckpoint: unknown) =>
+          : { report: (resumeCheckpoint: unknown, scopeAeo: unknown) =>
               generateAndDeliverReport({
-                cfg: { ...cfg, SCOPE_KEYWORDS: [], AEO_QUERIES: [], resumeCheckpoint } as typeof cfg,
+                cfg: { ...cfg, SCOPE_KEYWORDS: [], AEO_QUERIES: [], resumeCheckpoint, SCOPE_AEO: scopeAeo } as typeof cfg,
                 cb,
                 generatedByUsername: (req.user as { username?: string } | undefined)?.username ?? null,
                 recipientEmail: clientEmail,
