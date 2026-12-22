@@ -6,7 +6,7 @@ type Entry = {
   name?: string; dateFrom?: string; dateTo?: string; orgs?: number;
   periodType?: string; sourceWeeks?: string[]; partial?: boolean;
 };
-type Aeo = { source: string; note?: string; scores: Record<string, { score: number; mentions: number; models?: Record<string, { mentions: number; total: number }> }> };
+type Aeo = { source: string; note?: string; responses?: Array<{ model: string; question: string; text: string; week?: string }>; scores: Record<string, { score: number; mentions: number; models?: Record<string, { mentions: number; total: number }> }> };
 type Dataset = {
   report: string | null; framework: string; dateFrom: string; dateTo: string;
   generatedAt: string; scopes: Array<{ id: string }>; orgs: string[]; unlabelled: number;
@@ -77,6 +77,7 @@ function combine(weeks: Dataset[], names: string[], orgs: string[]): Dataset {
     if (Object.keys(scores).length) {
       const measured = weeks.filter((w) => w.scopeAeo?.[scope] && Object.keys(w.scopeAeo[scope].scores).length).length;
       combined[scope] = { source: "Saved weekly LLM measurements", scores,
+        responses: weeks.flatMap((w) => (w.scopeAeo?.[scope]?.responses ?? []).map((r) => ({ ...r, week: w.dateTo }))),
         note: measured + " of " + weeks.length + " weeks contain LLM measurements for this scope. Scores include only saved model responses; coverage can vary by organisation." };
     }
   }
