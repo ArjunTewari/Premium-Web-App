@@ -1,12 +1,13 @@
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { db, reportSchedulesTable, orgHandlesTable, type ReportSchedule } from "@workspace/db";
 import { logger } from "./logger.js";
 import { generateAndDeliverReport } from "./generate-report.js";
 import { CODEX_VIA_CLI, preflight } from "./preflight.js";
 import { runAllScopes, type RunConfig } from "../pipeline/index.js";
 import { isConfigured as isGithubConfigured } from "./report-storage.js";
-import { publishInteractiveWithMonthly } from "./monthly-interactive.js";
+import { publishInteractiveWithMonthly, publishMonthlyInteractiveIfReady } from "./monthly-interactive.js";
+import { CURRENT_REPORT_ORGS, LEGACY_REPORT_ORGS, sameCohort } from "./report-cohort.js";
 
 // Fires each active schedule at most once per (IST) Monday, generating the
 // report for the week that just ended: last Monday 00:00 -> yesterday
@@ -135,7 +136,49 @@ async function fireSchedule(schedule: ReportSchedule, mondayDateKey: string): Pr
   }
 }
 
+// Retire the specific legacy Monday schedule and replace it once with the current cohort.
+// The row lock makes the migration safe across restarts and multiple replicas.
+async function retireLegacySchedule(): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [legacy] = await tx.select().from(reportSchedulesTable)
+      .where(eq(reportSchedulesTable.id, 1)).for("update");
+    if (!legacy?.active || !sameCohort(legacy.orgs, LEGACY_REPORT_ORGS)) return;
+    const active = await tx.select().from(reportSchedulesTable).where(eq(reportSchedulesTable.active, true));
+    const replacement = active.find((s) => s.id !== legacy.id && s.clientName === legacy.clientName &&
+      sameCohort(s.orgs, CURRENT_REPORT_ORGS));
+    if (!replacement) {
+      await tx.insert(reportSchedulesTable).values({
+        label: legacy.label + " (23 organisations)", orgs: CURRENT_REPORT_ORGS,
+        clientName: legacy.clientName, scopeKeywords: legacy.scopeKeywords,
+        recipientEmail: legacy.recipientEmail, runHourIst: legacy.runHourIst,
+        runMinuteIst: legacy.runMinuteIst, active: true, createdBy: legacy.createdBy,
+        lastRunAt: legacy.lastRunAt, lastRunStatus: "Migrated from schedule " + legacy.id,
+      });
+    }
+    await tx.update(reportSchedulesTable).set({ active: false, lastRunStatus: "Retired: replaced by 23-organisation schedule" })
+      .where(eq(reportSchedulesTable.id, legacy.id));
+    logger.info({ retiredId: legacy.id, reusedReplacement: !!replacement }, "report-scheduler: retired legacy 21-organisation schedule");
+  });
+}
+
+let initialRollupChecked = false;
+async function claimMondayRun(id: number, dateKey: string): Promise<boolean> {
+  const start = new Date(dateKey + "T00:00:00+05:30");
+  const claimed = await db.update(reportSchedulesTable)
+    .set({ lastRunAt: new Date(), lastRunStatus: "running" })
+    .where(and(eq(reportSchedulesTable.id, id), eq(reportSchedulesTable.active, true),
+      or(isNull(reportSchedulesTable.lastRunAt), lt(reportSchedulesTable.lastRunAt, start))))
+    .returning({ id: reportSchedulesTable.id });
+  return claimed.length > 0;
+}
+
 async function tick(): Promise<void> {
+  try { await retireLegacySchedule(); }
+  catch (err) { logger.error({ err }, "report-scheduler: legacy migration failed"); }
+  if (!initialRollupChecked) {
+    try { await publishMonthlyInteractiveIfReady(); initialRollupChecked = true; }
+    catch (err) { logger.warn({ err }, "monthly-interactive: startup rollup failed"); }
+  }
   let schedules: ReportSchedule[];
   try {
     schedules = await db.select().from(reportSchedulesTable).where(eq(reportSchedulesTable.active, true));
@@ -156,6 +199,9 @@ async function tick(): Promise<void> {
     const lastRunKey = schedule.lastRunAt ? istParts(schedule.lastRunAt).dateKey : null;
     if (lastRunKey === now.dateKey) continue; // already fired this Monday
 
+    // Never run the retired cohort even if the migration could not be applied.
+    if (schedule.id === 1 && sameCohort(schedule.orgs, LEGACY_REPORT_ORGS)) continue;
+    if (!(await claimMondayRun(schedule.id, now.dateKey))) continue;
     fireSchedule(schedule, now.dateKey).catch((err) =>
       logger.error({ err, scheduleId: schedule.id }, "report-scheduler: unhandled error"),
     );
