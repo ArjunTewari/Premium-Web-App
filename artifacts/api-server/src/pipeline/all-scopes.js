@@ -155,7 +155,16 @@ async function run(cfg, cb = () => {}, deps = {}) {
           if (r && Object.keys(r.llmBreakdown || {}).length)
             scores[org] = { score: r.score, mentions: r.mentions, models: r.llmBreakdown };
         }
-        if (Object.keys(scores).length) scopeAeo[scope] = { source: "Collected with this run", scores };
+        if (Object.keys(scores).length) {
+          // Answers are shared across organisations. Save each question/model once.
+          const first = result[orgs[0]];
+          const responses = Object.entries(first?.questionResults || {}).flatMap(([key, answers]) =>
+            (answers || []).filter((a) => typeof a.text === "string" && a.text.trim()).map((a) => ({
+              question: queries[Number(key.slice(1)) - 1] || key,
+              model: a.llm, text: a.text.slice(0, 4000),
+            })));
+          scopeAeo[scope] = { source: "Collected with this run", scores, responses };
+        }
       } catch (err) {
         cb(`Scope LLM collection failed for ${scope}: ${err.message}`, "warn");
       }
@@ -170,7 +179,7 @@ async function run(cfg, cb = () => {}, deps = {}) {
   if (deps.report) {
     cb(`\nSTEP 4/5 — Long report (Press + Social, audited)`, "head");
     cancelled(cfg);
-    report = await deps.report(buildCheckpoint({ cfg, orgs, from, to, articles, social, youtube, costTracker }));
+    report = await deps.report(buildCheckpoint({ cfg, orgs, from, to, articles, social, youtube, costTracker }), scopeAeo);
     if (!report || !report.htmlName) throw new Error("The report could not be produced, so nothing was published.");
     ds.report = report.htmlName;
   }
