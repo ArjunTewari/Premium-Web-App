@@ -3610,7 +3610,7 @@ ${dynamicTopicTable()}</section>
 <section class="sec" id="appendix"><div class="sh"><div class="se">Section 03</div><h2 class="st">Citations</h2><div class="sd">All indexed articles from tracked outlets. Verify any claim by following the URL.</div><div class="sdiv"></div></div>
 ${appendixSections}</section>
 
-${SI.buildAEOHtml(aeoResults, ORGS, aeoQueriesUsed)}
+${cfg.FRAMEWORK === "all" ? require("./llm-scope-ranking").renderScopeRanking(cfg.SCOPE_AEO, ORGS) : SI.buildAEOHtml(aeoResults, ORGS, aeoQueriesUsed)}
 <section class="sec" id="social"><div class="sh"><div class="se">Section 05 &middot; ${esc(DATE_FROM)} &rarr; ${esc(DATE_TO)}</div><h2 class="st">Social Media Presence</h2><div class="sd">Shows how active each organisation is on social media during the report period — how many followers they have, how often they post about air quality, and how much engagement that content receives across LinkedIn, X/Twitter, Instagram, and YouTube.</div><div class="sdiv"></div></div>
 ${socialERHtml}</section>
 

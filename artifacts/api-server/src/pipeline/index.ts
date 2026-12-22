@@ -36,6 +36,8 @@ export interface RunConfig {
   IG_BUSINESS_ACCOUNT_ID?: string;
   /** Subject-matter framework id (air-quality, climate, sustainability). Defaults to air-quality. */
   FRAMEWORK?: string;
+  /** Saved per-scope LLM measurements for an All-Scope report. */
+  SCOPE_AEO?: unknown;
   /** A parsed checkpoint (see pipeline/checkpoint.js): steps 1–4b are skipped and the run resumes from it. */
   resumeCheckpoint?: unknown;
   /** Called with the gzipped checkpoint right after step 4b, so it can be stored durably. */
@@ -115,7 +117,7 @@ export const runAllScopes: (
   deps: {
     publish: (name: string, body: string, entry: Record<string, unknown>) => Promise<boolean>;
     /** makes, audits and stores the long report from the saved-data form the generator resumes from; throws when it fails */
-    report?: (resumeCheckpoint: unknown) => Promise<{ htmlName: string }>;
+    report?: (resumeCheckpoint: unknown, scopeAeo: unknown) => Promise<{ htmlName: string }>;
   },
 ) => Promise<AllScopesResult> = (cfg, cb, deps) =>
   (asMod.run ?? asMod.default?.run)(cfg, cb, {

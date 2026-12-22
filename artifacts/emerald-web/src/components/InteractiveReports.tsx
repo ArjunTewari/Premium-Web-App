@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ScopeRanking from "./ScopeRanking";
 import ScopeInsights, { type ScopedAeo } from "./ScopeInsights";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
@@ -459,6 +460,8 @@ function Explorer({ entry, onBack }: { entry: IndexEntry; onBack: () => void }) 
           <div style={{ fontSize: 12.5, color: dim }}>Admins can send to any address; other accounts only to their own.</div>
         </div>
       </Section>
+
+      {(!scopes || scopes.length === ds.scopes.length) && <ScopeRanking orgs={ds.orgs} data={ds.scopeAeo} />}
 
       {scopes?.length === 1 && <ScopeInsights scope={scopes[0]} label={labelOf(scopes[0])}
         orgs={focus.length ? ds.orgs.filter((o) => focus.includes(o)) : ds.orgs}

@@ -4,7 +4,10 @@ import { db, reportLogsTable } from "@workspace/db";
 import { calculateClientBilling } from "./auth.js";
 import { run, type RunConfig, type ReportTrendSummary } from "../pipeline/index.js";
 import { sendAdminReportEmail, sendClientReportEmail } from "./mailer.js";
-import { uploadReport, uploadReportData, uploadCheckpoint, getReportContent, isConfigured as isGithubStorageConfigured } from "./report-storage.js";
+import { uploadReport, uploadReportData, uploadCheckpoint, getReportContent, getInteractiveDataset, isConfigured as isGithubStorageConfigured } from "./report-storage.js";
+// @ts-ignore — CommonJS report renderer
+import scopeRanking from "../pipeline/llm-scope-ranking.js";
+import { enrichInteractiveDataset } from "./interactive-scope-insights.js";
 import { toClientView } from "./client-view.js";
 import { preflight } from "./preflight.js";
 import { deriveReport, priceForType, reportTypeOfName, withReportTag, type ReportType } from "./report-types.js";
@@ -113,9 +116,24 @@ export interface GenerateReportParams {
 export async function loadReportHtml(htmlName: string): Promise<string | null> {
   const name = path.basename(htmlName);
   const fpath = path.join(OUT_DIR, name);
-  if (fs.existsSync(fpath)) return withReportTag(fs.readFileSync(fpath, "utf8"));
-  const stored = await getReportContent(name);
-  return stored == null ? null : withReportTag(stored);
+  const stored = fs.existsSync(fpath) ? fs.readFileSync(fpath, "utf8") : await getReportContent(name);
+  if (stored == null) return null;
+  let html = withReportTag(stored);
+  // Existing All-Scope reports can use the matching saved Interactive data without any new probes.
+  if (/^All-Scope-.*\.html$/i.test(name) && !html.includes('id="scope-llm-ranking"')) {
+    const raw = await getInteractiveDataset(name.replace(/\.html$/i, ".json"));
+    if (raw) {
+      try {
+        const ds = JSON.parse(raw) as { dateFrom: string; dateTo: string; orgs: string[]; scopeAeo?: Record<string, { source: string; note?: string; scores: Record<string, { score: number; mentions: number }> }> };
+        if (Array.isArray(ds.orgs)) {
+          const enriched = await enrichInteractiveDataset(ds);
+          const section = scopeRanking.renderScopeRanking(enriched.scopeAeo, ds.orgs);
+          html = html.includes("</main>") ? html.replace("</main>", section + "</main>") : html.replace("</body>", section + "</body>");
+        }
+      } catch { /* Keep the stored report available if the dataset is invalid. */ }
+    }
+  }
+  return html;
 }
 
 export interface GenerateReportResult {
